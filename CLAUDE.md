@@ -116,10 +116,26 @@ Install CH340 or CP210x driver if no COM port appears. Use a data USB cable.
 ## 6. BLE (replaces Wi-Fi/MQTT from the proposal)
 
 Reason: lower power, simpler pairing, no router or internet needed in a clinic.
-**The BLE data format is not yet defined.** Define it in `docs/ble_protocol.md` BEFORE coding
-either side: service and characteristic UUIDs, which values, units, byte layout or text format,
-update rate, and the command channel (start/stop monitoring, start test). Firmware and app must
-both follow that file.
+
+**Full specification: `docs/ble_protocol.md` (version 1, draft 2 Dec 2026).** Firmware and app
+must both follow that file. Any change there = bump the protocol version and update both sides.
+
+Summary:
+- ESP32 = BLE peripheral (NimBLE), phone = central (flutter_blue_plus). One phone at a time.
+- Advertised name `TreMoRy-XXXX` (last 4 hex digits of the MAC).
+- One service `b6f20001-3c8a-4e5d-9f17-2a4c6e8d0b31` with five characteristics:
+  - LIVE (notify): live result `R,...` at 2 Hz while monitoring or testing
+  - TEST_RESULT (notify, read): result of each test phase `H,...`
+  - STATUS (notify, read): state, test step and countdown, errors `S,...` / `E,...`
+  - COMMAND (write): `START_MON`, `START_TEST`, `STOP`, `BEEP`
+  - INFO (read): protocol/firmware version, sensor type (`MPU6050`/`MPU6500`/`SIM`), battery
+- Format: ASCII text, comma-separated, type letter first, max 60 bytes per message.
+  App must request MTU >= 64 (firmware prefers 247).
+- Live result fields: seq, t_ms, freq (Hz), RMS accel (mg), RMS gyro (dps), band power (%),
+  tremor flag (0/1), severity (0 until calibrated, then 1-10).
+- App shows "--" for frequency when the tremor flag is 0.
+- On disconnect the device stops and returns to IDLE.
+- Test timing (rest 10 s, holds 10 s, discard 2 s, posture timeout 15 s) is TBC with the clinic.
 
 ## 7. App (Flutter, Android)
 
