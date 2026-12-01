@@ -135,7 +135,7 @@ Summary:
   tremor flag (0/1), severity (0 until calibrated, then 1-10).
 - App shows "--" for frequency when the tremor flag is 0.
 - On disconnect the device stops and returns to IDLE.
-- Test timing (rest 10 s, holds 10 s, discard 2 s, posture timeout 15 s) is TBC with the clinic.
+- Test timing (rest 10 s, move 5 s, holds 10 s, discard 2 s, posture timeout 15 s) is TBC with the clinic.
 
 ## 7. App (Flutter, Android)
 
@@ -207,7 +207,7 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
 3. Confirm buzzer type (piezo vs coil) and transistor part number and leg order.
 4. Order any missing parts (sensors, jumper and thin flexible wire, 3xAA holder with switch,
    transistors, velcro).
-5. Define `docs/ble_protocol.md`.
+5. ~~Define docs/ble_protocol.md~~ Done (v1 draft, 2 Dec 2026).
 6. Check course rules on AI tool use; note usage in the report.
 
 ## 13. How to work with me (rules for Claude Code)

@@ -1,0 +1,312 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../data/tremor_source.dart';
+import '../models/device_status.dart';
+import '../models/phase_result.dart';
+import '../models/tremor_result.dart';
+import 'results_screen.dart';
+
+/// Posture-hold test. The DEVICE runs the sequence and gives buzzer cues;
+/// this screen only starts it and shows progress from the S messages.
+class TestScreen extends StatefulWidget {
+  final TremorSource source;
+  const TestScreen({super.key, required this.source});
+
+  @override
+  State<TestScreen> createState() => _TestScreenState();
+}
+
+// (title, instruction, countdown label) for each step.
+// Positions and joint (elbow assumed) are TBC with the clinic.
+const _stepInfo = {
+  TestStep.rest: ('Rest', 'Rest the forearm. Keep the arm relaxed and still.', 'remaining'),
+  TestStep.gotoFlex: (
+    'Move to flexion',
+    'Bend the elbow into the flexion position. The hold starts when the time is up and the position is reached.',
+    'to move into position'
+  ),
+  TestStep.holdFlex: ('Hold flexion', 'Hold the arm still in flexion.', 'remaining'),
+  TestStep.gotoExt: (
+    'Move to extension',
+    'Straighten the elbow into the extension position. The hold starts when the time is up and the position is reached.',
+    'to move into position'
+  ),
+  TestStep.holdExt: ('Hold extension', 'Hold the arm still in extension.', 'remaining'),
+  TestStep.done: ('Test complete', 'Results are ready.', ''),
+};
+
+class _TestScreenState extends State<TestScreen> {
+  final List<StreamSubscription> _subs = [];
+  late DeviceStatus _status;
+  TremorResult? _live;
+  final List<PhaseResult> _phases = [];
+  DateTime? _startedAt;
+  String? _abortReason; // set when the last test did not finish
+
+  @override
+  void initState() {
+    super.initState();
+    _status = widget.source.currentStatus;
+    _subs.add(widget.source.status.listen(_onStatus));
+    _subs.add(widget.source.phaseResults.listen((p) => setState(() => _phases.add(p))));
+    _subs.add(widget.source.results.listen((r) {
+      if (_status.state == DeviceState.test) setState(() => _live = r);
+    }));
+    _subs.add(widget.source.errors.listen((e) {
+      if (e.code == 'POSTURE_TIMEOUT') setState(() => _abortReason = e.message);
+    }));
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    super.dispose();
+  }
+
+  void _onStatus(DeviceStatus s) {
+    final wasTesting = _status.state == DeviceState.test;
+    setState(() => _status = s);
+
+    if (s.step == TestStep.done) {
+      _openResults();
+    } else if (wasTesting &&
+        s.state == DeviceState.idle &&
+        _phases.length < 3 &&
+        _abortReason == null) {
+      setState(() => _abortReason = 'The test was stopped before it finished.');
+    }
+  }
+
+  Future<void> _start() async {
+    setState(() {
+      _phases.clear();
+      _live = null;
+      _abortReason = null;
+      _startedAt = DateTime.now();
+    });
+    await widget.source.startTest(); // device replies E,BUSY if monitoring is running
+  }
+
+  void _openResults() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ResultsScreen(
+        phases: List.of(_phases),
+        testedAt: _startedAt ?? DateTime.now(),
+      ),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final testing = _status.state == DeviceState.test;
+    return Scaffold(
+      appBar: AppBar(title: const Text('TremorTrack - Test')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: testing ? _buildRunning(context) : _buildIdle(context),
+      ),
+    );
+  }
+
+  List<Widget> _buildIdle(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return [
+      if (_abortReason != null)
+        Card(
+          color: scheme.errorContainer,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Last test not completed',
+                    style: theme.textTheme.titleMedium?.copyWith(color: scheme.onErrorContainer)),
+                const SizedBox(height: 4),
+                Text(_abortReason!, style: TextStyle(color: scheme.onErrorContainer)),
+              ],
+            ),
+          ),
+        ),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Posture-hold test', style: theme.textTheme.titleLarge),
+              const SizedBox(height: 8),
+              const Text('The device guides the patient with beeps, '
+                  'so they do not need to watch the screen.'),
+              const SizedBox(height: 8),
+              const _InstructionRow('1', 'Rest', '10 s, arm relaxed'),
+              const _InstructionRow('2', 'Flexion hold', '5 s to move into position, then 10 s hold'),
+              const _InstructionRow('3', 'Extension hold', '5 s to move into position, then 10 s hold'),
+              const SizedBox(height: 8),
+              Text('Joint and positions: elbow assumed, to be confirmed with the clinic.',
+                  style: theme.textTheme.labelSmall),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 16),
+      if (_phases.length == 3 && _abortReason == null) ...[
+        OutlinedButton.icon(
+          onPressed: _openResults,
+          icon: const Icon(Icons.table_chart_outlined),
+          label: const Text('View last results'),
+        ),
+        const SizedBox(height: 8),
+      ],
+      FilledButton.icon(
+        onPressed: _start,
+        icon: const Icon(Icons.play_arrow),
+        label: const Text('Start test'),
+      ),
+    ];
+  }
+
+  List<Widget> _buildRunning(BuildContext context) {
+    final theme = Theme.of(context);
+    final step = _status.step ?? TestStep.rest;
+    final info = _stepInfo[step]!;
+    final stepNumber = step.index; // 0..5
+    final isHold = step == TestStep.holdFlex || step == TestStep.holdExt;
+    final isGoto = step == TestStep.gotoFlex || step == TestStep.gotoExt;
+    final waiting = isGoto && _status.secondsLeft == 0; // move time over, arm not there yet
+    final live = _live;
+
+    return [
+      LinearProgressIndicator(value: stepNumber / 5),
+      const SizedBox(height: 6),
+      Text('Step ${stepNumber < 5 ? stepNumber + 1 : 5} of 5', style: theme.textTheme.labelMedium),
+      const SizedBox(height: 16),
+      Card(
+        color: isHold ? theme.colorScheme.primaryContainer : null,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              Text(info.$1, style: theme.textTheme.headlineMedium, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              Text(info.$2, style: theme.textTheme.bodyLarge, textAlign: TextAlign.center),
+              const SizedBox(height: 20),
+              Text(
+                waiting ? 'Waiting' : '${_status.secondsLeft} s',
+                style: waiting ? theme.textTheme.headlineMedium : theme.textTheme.displayMedium,
+              ),
+              Text(
+                waiting ? 'for the arm to reach the position' : info.$3,
+                style: theme.textTheme.labelMedium,
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: _MiniValue(
+              label: 'Frequency',
+              value: (live != null && live.tremor) ? '${live.freqHz.toStringAsFixed(1)} Hz' : '-- Hz',
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _MiniValue(
+              label: 'Amplitude',
+              value: live == null ? '-- mg' : '${live.rmsAccMg.toStringAsFixed(0)} mg',
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      _PhaseChecklist(phases: _phases),
+      const SizedBox(height: 20),
+      OutlinedButton.icon(
+        onPressed: () => widget.source.stop(),
+        icon: const Icon(Icons.stop),
+        label: const Text('Stop test'),
+      ),
+    ];
+  }
+}
+
+class _InstructionRow extends StatelessWidget {
+  final String number;
+  final String title;
+  final String detail;
+  const _InstructionRow(this.number, this.title, this.detail);
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      leading: CircleAvatar(radius: 14, child: Text(number)),
+      title: Text(title),
+      subtitle: Text(detail),
+    );
+  }
+}
+
+class _MiniValue extends StatelessWidget {
+  final String label;
+  final String value;
+  const _MiniValue({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            Text(label, style: theme.textTheme.labelMedium),
+            const SizedBox(height: 4),
+            Text(value, style: theme.textTheme.titleLarge),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PhaseChecklist extends StatelessWidget {
+  final List<PhaseResult> phases;
+  const _PhaseChecklist({required this.phases});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    const labels = {TestPhase.rest: 'Rest', TestPhase.flex: 'Flexion', TestPhase.ext: 'Extension'};
+    return Card(
+      child: Column(
+        children: [
+          for (final phase in TestPhase.values)
+            Builder(builder: (context) {
+              PhaseResult? done;
+              for (final p in phases) {
+                if (p.phase == phase) done = p;
+              }
+              return ListTile(
+                dense: true,
+                leading: Icon(
+                  done != null ? Icons.check_circle : Icons.radio_button_unchecked,
+                  color: done != null ? scheme.primary : scheme.outline,
+                ),
+                title: Text(labels[phase]!),
+                trailing: done != null ? Text('${done.rmsAccMg.toStringAsFixed(1)} mg') : null,
+              );
+            }),
+        ],
+      ),
+    );
+  }
+}

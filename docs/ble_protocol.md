@@ -92,7 +92,10 @@ Test steps, in order:
 | `HOLD_EXT` | Holding extension | 1 long beep when the hold starts |
 | `DONE` | Test finished, all results sent | 3 beeps |
 
-`seconds_left` = seconds left in the current step (for GOTO steps: seconds before timeout).
+`seconds_left` = seconds left in the current step.
+For GOTO steps: seconds left of the 5 s move time. When it reaches 0 the hold starts as soon as
+the posture is confirmed; while waiting, the device keeps sending `seconds_left` = 0.
+If the posture is not reached 15 s after the GOTO step began, the device sends `E,POSTURE_TIMEOUT`.
 After `DONE` the device returns to IDLE and sends `S,IDLE`.
 
 Error codes:
@@ -145,7 +148,8 @@ Example: `I,1,0.1.0,SIM,-1`
 | Rest baseline | 10 s |
 | Hold duration | 10 s each |
 | Discarded settling time | first 2 s of each hold |
-| Posture timeout | 15 s |
+| Move time (GOTO steps) | 5 s, shown as a countdown |
+| Posture timeout | 15 s from the start of a GOTO step |
 | Posture tilt thresholds | TBC (measured once the sensor arrives) |
 | Joint moved | Elbow assumed, TBC with clinic |
 
@@ -163,10 +167,10 @@ phone writes STOP       <- S,IDLE
 phone writes START_TEST
                         <- S,TEST,REST,10 ... S,TEST,REST,1
                         <- H,REST,4.20,3.1,0.1,12.0,10.0
-                        <- S,TEST,GOTO_FLEX,15
+                        <- S,TEST,GOTO_FLEX,5
                         <- S,TEST,HOLD_FLEX,10 ... S,TEST,HOLD_FLEX,1
                         <- H,FLEX,5.12,41.7,20.3,8.4,8.0
-                        <- S,TEST,GOTO_EXT,15
+                        <- S,TEST,GOTO_EXT,5
                         <- S,TEST,HOLD_EXT,10 ... S,TEST,HOLD_EXT,1
                         <- H,EXT,5.30,38.2,18.9,9.1,8.0
                         <- S,TEST,DONE,0
