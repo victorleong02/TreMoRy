@@ -1,0 +1,203 @@
+# TreMoRy: Project Handover for Claude Code
+
+Wearable tremor monitoring prototype. USM capstone (School of Electrical and Electronic
+Engineering, EEK425/EEE424/EEM425), Group 40, Semester 1 2026/2027.
+TreMoRy = Tremor Monitoring & Summary. Companion Android app = TremorTrack.
+
+Save this file as `CLAUDE.md` in the project root so it loads every session.
+
+---
+
+## 1. Context and constraints
+
+- **Status:** proposal submitted 13 Nov 2026 (do not rewrite it). Now building the prototype.
+- **Deadline:** final demo and report around **9 Jan 2027**. As of 1 Dec 2026, about 5.5 weeks remain.
+- **Budget:** RM300 for the prototype.
+- **End users:** physiotherapists at the Rehabilitation Clinic, Pusat Kanser Tun Abdullah
+  Ahmad Badawi, USM (Dr Syamimi, Mr Akasyah, Mr Chin). They agreed to the direction.
+- **Framing:** a *monitoring prototype*, NOT a diagnostic device.
+- **Ethics:** use healthy student volunteers only (real patient data likely needs ethics approval).
+- **Team:** Victor Leong Yue Soon (lead, software), Liong Jin Fu (integration, purchasing),
+  Muhammad Faizulhakim (enclosure/mechanical), Sajidah binti Afaq Ahmed (algorithms),
+  Mohamad Zaim (power circuit, budget).
+
+## 2. What the device does
+
+**Function 1: Continuous monitoring**
+- Sensor on the forearm detects tremor; live results shown in the app.
+- Outputs: dominant frequency, amplitude (RMS), tremor-band power fraction,
+  severity index 1-10, % time with tremor, episode count, episode start time and duration.
+- Optional alarm (buzzer) if severity is critical.
+
+**Function 2: Test mode (standardised posture-hold assessment, not a "stress test")**
+- Sequence: short rest baseline, then flexion hold ~10 s, then extension hold ~10 s.
+- Buzzer beeps cue each step (patient cannot watch a screen during holds).
+- Use accelerometer tilt to confirm the arm reached the target posture before the hold timer starts.
+- Discard the first 1-2 s of each hold as settling time.
+- Per hold: mean frequency, RMS, peak power, stability (variation of RMS).
+- App shows a results screen, then PDF export.
+- Confirm with the clinic which joint is moved (elbow assumed; a wrist movement would not be
+  seen properly by a forearm sensor).
+
+## 3. Hardware (current decisions)
+
+| Item | Decision |
+|---|---|
+| MCU | Generic "ESP32 ESP-WROOM-32 with 0.96 inch OLED" dev board (Wemos/Lolin32-style clone). Built-in OLED, Micro-USB. |
+| Sensor | Plan: GY-521 **MPU-6050** for the prototype. Team also owns a GY-6500 **MPU-6500**. |
+| Sensor 1 | Forearm (anterior), AD0 = GND, address **0x68** |
+| Sensor 2 (optional, add later) | Index finger, AD0 = 3V3, address **0x69**, same I2C bus |
+| I2C pins | **SDA = GPIO21, SCL = GPIO22 (PROVISIONAL)** until the I2C scan confirms which pins the onboard OLED uses |
+| Display | Onboard 0.96 inch OLED (I2C, typically 0x3C). OLED pins unknown until scan. |
+| Buzzer | 3-5 V passive buzzer on **GPIO25** via NPN transistor (2N2222 or BC547), 1 kOhm base resistor. Flyback diode only if the buzzer is a coil type, not needed for piezo. Driven with PWM tones. |
+| Power | **3 x AA alkaline** (about 4.5 V fresh, ~3.6 V drained) via SPST switch to the dev board **5V pin**. No buck converter. Onboard regulator gives 3.3 V for the sensors. Brownouts possible late in battery life; use fresh cells for demos. Never connect USB and battery at the same time. Never feed the battery to the 3V3 pin. |
+| Mounting | ESP32 + battery on the upper arm (velcro). Thin flexible wire to the forearm sensor across the elbow, with strain relief and a removable 4-pin connector. Short twisted SDA/SCL pairs, I2C at 100 kHz. |
+
+**Sensor driver rule:** use **register-level `Wire` reads**, not the Adafruit MPU6050 library.
+Accept WHO_AM_I (reg 0x75) = **0x68 (MPU-6050) or 0x70 (MPU-6500)**, since cheap "6050"
+modules are often 6500s and the Adafruit library rejects 0x70. Data registers 0x3B-0x48 are the
+same on both. Low-pass config differs slightly (6500 has ACCEL_CONFIG2 at 0x1D).
+
+**Avoid these GPIOs:** strapping pins 0, 2, 12, 15; flash pins 6-11; 34-39 are input only.
+
+## 4. Schematic (KiCad, done except pin confirmation)
+
+Located in `hardware/`. Drawn with the ESP32-WROOM-32 module symbol (stand-in for the dev
+board) and MPU-6050 chip symbols as stand-ins for the GY-521 modules.
+- Power: BT1 (3xAA) -> SW2 -> +5V (note: to dev board 5V pin), BT1 negative -> GND.
+- U1 VDD = +3V3 (dev board regulator output), feeds U2/U3 VDD and VLOGIC.
+- I2C: labels SDA (IO21) and SCL (IO22) shared by U1, U2, U3. Provisional.
+- U2 (forearm) AD0 -> GND; U3 (finger) AD0 -> +3V3; unused sensor pins no-connect.
+- Buzzer: +5V -> BZ1 -> Q1 collector, Q1 emitter -> GND, IO25 (BUZ_CTRL) -> R1 1k -> Q1 base.
+- PWR_FLAGs on +5V, GND, +3V3. ERC clean apart from ignorable SPICE/footprint warnings.
+- Still to do: confirm D1 direction or delete it (piezo), add a connector symbol for the dev board
+  5V pin, add notes (onboard OLED, pins TBC), update SDA/SCL after the scan, export PDF.
+- Claude Code should NOT edit the KiCad files.
+
+## 5. Firmware plan (PlatformIO, Arduino framework)
+
+`firmware/platformio.ini` starting point:
+```ini
+[env:esp32dev]
+platform = espressif32
+board = esp32dev
+framework = arduino
+monitor_speed = 115200
+upload_speed = 115200
+monitor_filters = esp32_exception_decoder
+```
+Add libraries only when needed: `h2zero/NimBLE-Arduino` (BLE), `kosme/arduinoFFT` (FFT),
+`olikraus/U8g2` (OLED). Do not add the Adafruit MPU6050 library.
+
+Upload: click the -> button in VS Code; hold BOOT if it hangs at "Connecting...".
+Install CH340 or CP210x driver if no COM port appears. Use a data USB cable.
+
+**Signal chain:**
+1. Fixed **100 Hz** sampling via hardware timer or `vTaskDelayUntil` (not `delay()`).
+2. Sensor internal low-pass on; accelerometer range +/-2 g or +/-4 g; gyro +/-500 dps.
+3. Band-pass about **3-12 Hz** (tremor band; voluntary movement is below ~3 Hz).
+4. Hann window, FFT on a **2.5-5 s sliding window**.
+5. Features: dominant frequency, RMS of band-passed accel plus gyro RMS, tremor-band power
+   fraction, severity 1-10 (calibrated later with volunteers).
+6. Send results to the phone at **1-2 Hz** over BLE.
+7. OLED redraws must never block sampling (use a separate task or low update rate).
+
+**Firmware steps, in order:**
+1. "TreMoRy is alive" serial test + I2C scanner that tries several SDA/SCL pairs
+   ({5,4},{4,5},{4,15},{21,22},{22,21},{17,16},{27,26}). Some boards need GPIO16 pulsed to
+   release the OLED from reset. Goal: find the OLED pins (0x3C) and confirm 0x68 for the sensor.
+2. WHO_AM_I read + raw accel/gyro logging at 100 Hz to serial as CSV
+   (`t_ms,ax,ay,az,gx,gy,gz` in g and dps). Check timestamps are evenly spaced.
+3. Port the validated Python algorithm to C++; compare outputs on the same recording.
+4. BLE service (NimBLE), test with nRF Connect before the app.
+5. Test mode state machine with buzzer cues.
+6. OLED display, second sensor, battery voltage reading (optional divider into GPIO34).
+
+## 6. BLE (replaces Wi-Fi/MQTT from the proposal)
+
+Reason: lower power, simpler pairing, no router or internet needed in a clinic.
+**The BLE data format is not yet defined.** Define it in `docs/ble_protocol.md` BEFORE coding
+either side: service and characteristic UUIDs, which values, units, byte layout or text format,
+update rate, and the command channel (start/stop monitoring, start test). Firmware and app must
+both follow that file.
+
+## 7. App (Flutter, Android)
+
+Packages: `flutter_blue_plus`, `fl_chart`, `pdf` + `printing`, `provider` or `riverpod`,
+`sqflite` or `hive`, `permission_handler`. Test on a real phone (emulator has no Bluetooth).
+Screens: scan/connect, live monitoring (values + chart), test mode (step prompts, progress,
+results), history, PDF export. Keep it simple for physiotherapists and caregivers.
+
+Setup status (Windows): Flutter, Android Studio, VS Code, Git, PlatformIO installed.
+`flutter doctor` still needs Android SDK Command-line Tools (Android Studio > SDK Manager >
+SDK Tools) and `flutter doctor --android-licenses`. Then enable USB debugging and check
+`flutter devices`.
+
+## 8. Analysis (Python)
+
+Purpose: design and prove the algorithm on the PC before porting it, and produce report results.
+Tools: numpy, scipy, pandas, matplotlib (or Jupyter).
+- Load CSV logs, apply band-pass, FFT, compute features, plot signals and spectra.
+- Serve as the reference ("answer key") for the C++ port.
+- Calibrate the 1-10 severity scale from volunteer recordings.
+- Validation: known-frequency source (vibration motor or speaker platform at 3-12 Hz),
+  comparison with a phone IMU app, volunteers mimicking tremor to a metronome.
+  Report frequency error and repeatability.
+
+## 9. Project folder layout
+
+```
+TreMoRy/
+  CLAUDE.md
+  README.md
+  firmware/   PlatformIO project
+  app/        Flutter project (flutter create app)
+  analysis/   Python scripts, CSV logs
+  hardware/   KiCad schematic, wiring diagrams
+  docs/       ble_protocol.md, report notes, photos
+```
+Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` files as appropriate.
+
+## 10. Timeline (work back from 9 Jan 2027)
+
+| Phase | Dates | Gate |
+|---|---|---|
+| 0 Setup | to 3 Dec | Board uploads code; flutter doctor clean; parts ordered |
+| 1 Raw data | 4-8 Dec | Clean, evenly spaced 100 Hz CSV from the forearm sensor |
+| 2 Algorithm (Python) | 7-13 Dec | Correct frequency on known recordings |
+| 3 Port + BLE + minimal app | 10-20 Dec | Shake sensor, app shows frequency/amplitude live |
+| 4 Test mode | 21-27 Dec | Full test runs to a results screen |
+| 5 Validation + calibration + PDF | 28 Dec-3 Jan | Error and repeatability numbers |
+| 6 Freeze | 4-9 Jan | No new features; rehearse demo; backup if BLE fails |
+
+**Cut first if behind:** finger sensor, PDF export, episode count/start time, OLED polish.
+**Never cut:** live frequency and amplitude, test mode flow, validation numbers.
+
+## 11. Changes from the submitted proposal (must be justified in the report)
+
+- BLE instead of Wi-Fi/MQTT and web dashboard.
+- 3 x AA alkaline instead of LiPo + TP4056 (safer, no protection circuit needed).
+- ESP32 board with built-in 0.96 inch OLED instead of a separate 1.3/2.42 inch OLED.
+- Test protocol: rest baseline + flexion + extension holds, buzzer cues.
+- NPN transistor buzzer driver added.
+- Sensor may be MPU-6500 if used instead of MPU-6050 (pin/register compatible, lower noise).
+- Known proposal errors (do not fix in proposal, just be aware): cost table RM100.35 lists
+  4 sensors, 1.3 inch OLED, AA batteries; Section 4.3 text mentions a PV panel from another project.
+
+## 12. Open items right now
+
+1. Run the I2C scan; record OLED pins and confirm sensor at 0x68 (and WHO_AM_I value).
+2. Finalise SDA/SCL in firmware, schematic and this file.
+3. Confirm buzzer type (piezo vs coil) and transistor part number and leg order.
+4. Order any missing parts (sensors, jumper and thin flexible wire, 3xAA holder with switch,
+   transistors, velcro).
+5. Define `docs/ble_protocol.md`.
+6. Check course rules on AI tool use; note usage in the report.
+
+## 13. How to work with me (rules for Claude Code)
+
+- Work in small, testable steps. I test everything on the real hardware.
+- Explain the code and the reasoning so I can defend it in the report and demo.
+- Do not invent pin numbers or hardware facts; mark anything unconfirmed as TBC and ask.
+- Keep firmware, app and docs consistent with this file; update this file when a decision changes.
+- Prefer simple, readable code over clever code.
