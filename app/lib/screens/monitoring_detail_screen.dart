@@ -1,0 +1,166 @@
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+
+import '../data/history_repository.dart';
+import '../models/session_record.dart';
+import '../models/tremor_result.dart';
+import '../utils/format.dart';
+
+/// One saved monitoring session: summary numbers + whole-session charts.
+class MonitoringDetailScreen extends StatefulWidget {
+  final HistoryRepository history;
+  final SessionRecord session;
+  const MonitoringDetailScreen({super.key, required this.history, required this.session});
+
+  @override
+  State<MonitoringDetailScreen> createState() => _MonitoringDetailScreenState();
+}
+
+class _MonitoringDetailScreenState extends State<MonitoringDetailScreen> {
+  late final Future<List<TremorResult>> _future =
+      widget.history.loadLiveResults(widget.session.id);
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Monitoring session')),
+      body: FutureBuilder<List<TremorResult>>(
+        future: _future,
+        builder: (context, snap) {
+          if (snap.hasError) return Center(child: Text('Could not load: ${snap.error}'));
+          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          return _buildContent(context, snap.data!);
+        },
+      ),
+    );
+  }
+
+  Widget _buildContent(BuildContext context, List<TremorResult> results) {
+    final theme = Theme.of(context);
+    final s = widget.session;
+    final sum = MonitoringSummary.fromResults(results);
+
+    // x axis = seconds since the first result
+    final t0 = results.isEmpty ? 0 : results.first.tMs;
+    double x(TremorResult r) => (r.tMs - t0) / 1000.0;
+    final lastX = results.isEmpty ? 1.0 : x(results.last);
+    final freqSpots = results
+        .map((r) => r.tremor ? FlSpot(x(r), r.freqHz) : FlSpot.nullSpot)
+        .toList();
+    final ampSpots = results.map((r) => FlSpot(x(r), r.rmsAccMg)).toList();
+    final ampMax = sum.maxRmsMg * 1.1 < 100 ? 100.0 : sum.maxRmsMg * 1.1;
+
+    String mg(double? v) => v == null ? '--' : '${v.toStringAsFixed(1)} mg';
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(formatDateTime(s.startedAt), style: theme.textTheme.titleLarge),
+        Text('Duration ${formatDuration(s.duration)}'
+            '${s.label.isEmpty ? '' : '   Volunteer ${s.label}'}'),
+        const SizedBox(height: 12),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          childAspectRatio: 2.2,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          children: [
+            _StatCard('Time with tremor', '${sum.percentTremor.round()} %'),
+            _StatCard('Episodes', '${sum.episodes}'),
+            _StatCard('Median frequency',
+                sum.medianFreqHz == null ? '--' : '${sum.medianFreqHz!.toStringAsFixed(2)} Hz'),
+            _StatCard('Mean amplitude (tremor)', mg(sum.meanTremorRmsMg)),
+            _StatCard('Max amplitude', mg(sum.maxRmsMg)),
+            _StatCard('Results / lost', '${sum.windows} / ${sum.lost}'),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Text('Dominant frequency (Hz), whole session', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 180,
+          child: _SessionChart(spots: freqSpots, maxX: lastX, maxY: 15, color: theme.colorScheme.primary),
+        ),
+        const SizedBox(height: 20),
+        Text('Amplitude (mg), whole session', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 180,
+          child: _SessionChart(spots: ampSpots, maxX: lastX, maxY: ampMax, color: theme.colorScheme.tertiary),
+        ),
+        const SizedBox(height: 12),
+        Text('Monitoring prototype, not a diagnostic device.', style: theme.textTheme.labelSmall),
+      ],
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  final String label;
+  final String value;
+  const _StatCard(this.label, this.value);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(label, style: theme.textTheme.labelMedium),
+            const SizedBox(height: 2),
+            Text(value, style: theme.textTheme.titleLarge),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SessionChart extends StatelessWidget {
+  final List<FlSpot> spots;
+  final double maxX;
+  final double maxY;
+  final Color color;
+  const _SessionChart({
+    required this.spots,
+    required this.maxX,
+    required this.maxY,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (spots.isEmpty) return const Center(child: Text('No data'));
+    return LineChart(
+      LineChartData(
+        minX: 0,
+        maxX: maxX <= 0 ? 1 : maxX,
+        minY: 0,
+        maxY: maxY,
+        lineBarsData: [
+          LineChartBarData(
+            spots: spots,
+            barWidth: 1.5,
+            color: color,
+            dotData: const FlDotData(show: false),
+          ),
+        ],
+        titlesData: FlTitlesData(
+          topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 36)),
+          bottomTitles: AxisTitles(
+            axisNameWidget: const Text('Time (s)'),
+            sideTitles: SideTitles(showTitles: true, reservedSize: 24),
+          ),
+        ),
+      ),
+    );
+  }
+}

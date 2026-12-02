@@ -4,12 +4,16 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../data/tremor_source.dart';
+import '../data/history_repository.dart';
+import '../widgets/save_session_dialog.dart';
 import '../models/device_status.dart';
 import '../models/tremor_result.dart';
+import '../utils/format.dart';
 
 class LiveScreen extends StatefulWidget {
   final TremorSource source;
-  const LiveScreen({super.key, required this.source});
+  final HistoryRepository history;
+  const LiveScreen({super.key, required this.source, required this.history});
 
   @override
   State<LiveScreen> createState() => _LiveScreenState();
@@ -41,13 +45,27 @@ class _LiveScreenState extends State<LiveScreen> {
   bool _prevTremor = false;
   int? _lastSeq;
 
+  // Everything received this session, for saving to history
+  final List<TremorResult> _sessionResults = [];
+  DateTime? _sessionStart;
+
+  Timer? _clock; // ticks once a second while monitoring
+  Duration? _elapsed; // null until the first Start
+
   @override
   void initState() {
     super.initState();
     _running = widget.source.currentStatus.state == DeviceState.monitoring;
     _sub = widget.source.results.listen(_onResult);
     _statusSub = widget.source.status.listen((s) {
+      final wasRunning = _running;
       setState(() => _running = s.state == DeviceState.monitoring);
+      if (!wasRunning && _running) _startClock();
+      // Monitoring just ended (Stop button, or later a BLE disconnect)
+      if (wasRunning && !_running) {
+        _clock?.cancel(); // freeze the clock at the final duration
+        _offerSave();
+      }
     });
   }
 
@@ -55,6 +73,7 @@ class _LiveScreenState extends State<LiveScreen> {
   void dispose() {
     _sub?.cancel();
     _statusSub?.cancel();
+    _clock?.cancel();
     super.dispose();
   }
 
@@ -66,6 +85,7 @@ class _LiveScreenState extends State<LiveScreen> {
         _lost += r.seq - _lastSeq! - 1;
       }
       _lastSeq = r.seq;
+      _sessionResults.add(r);
 
       // % time with tremor and episode count (an episode starts on a 0 -> 1 change)
       _windows++;
@@ -87,6 +107,18 @@ class _LiveScreenState extends State<LiveScreen> {
     if (list.length > _maxPoints) list.removeAt(0);
   }
 
+  /// Elapsed time = now minus the moment Start was pressed.
+  /// Calculated from the clock each second rather than counting ticks,
+  /// so it stays correct even if a timer tick is late.
+  void _startClock() {
+    _clock?.cancel();
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      final start = _sessionStart;
+      if (start == null || !mounted) return;
+      setState(() => _elapsed = DateTime.now().difference(start));
+    });
+  }
+
   void _resetSession() {
     _latest = null;
     _freqHistory.clear();
@@ -98,6 +130,9 @@ class _LiveScreenState extends State<LiveScreen> {
     _lost = 0;
     _prevTremor = false;
     _lastSeq = null;
+    _sessionResults.clear();
+    _sessionStart = DateTime.now();
+    _elapsed = Duration.zero;
   }
 
   Future<void> _toggle() async {
@@ -110,18 +145,48 @@ class _LiveScreenState extends State<LiveScreen> {
     // _running is updated by the device's S message, not here
   }
 
+  Future<void> _offerSave() async {
+    if (_sessionResults.isEmpty) return;
+    final results = List<TremorResult>.of(_sessionResults);
+    final start = _sessionStart ?? results.first.received;
+    final end = DateTime.now();
+
+    final label = await showSaveSessionDialog(
+      context,
+      title: 'Save this monitoring session?',
+    );
+    if (label == null || !mounted) return; // Discard
+
+    await widget.history.saveMonitoring(
+      startedAt: start,
+      endedAt: end,
+      label: label,
+      results: results,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Session saved to History')));
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = _latest;
     final theme = Theme.of(context);
-    final tremorPct = _windows == 0 ? 0 : (100 * _tremorWindows / _windows).round();
+    final tremorPct = _windows == 0
+        ? 0
+        : (100 * _tremorWindows / _windows).round();
 
     return Scaffold(
       appBar: AppBar(title: const Text('TremorTrack - Live')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
         children: [
-          _StatusBanner(running: _running, tremor: r?.tremor ?? false),
+          _StatusBanner(
+            running: _running,
+            tremor: r?.tremor ?? false,
+            elapsed: _elapsed,
+          ),
           const SizedBox(height: 12),
           GridView.count(
             crossAxisCount: 2,
@@ -134,7 +199,9 @@ class _LiveScreenState extends State<LiveScreen> {
               _ValueCard(
                 label: 'Frequency',
                 // Frequency is meaningless without tremor (protocol rule)
-                value: (r != null && r.tremor) ? r.freqHz.toStringAsFixed(1) : '--',
+                value: (r != null && r.tremor)
+                    ? r.freqHz.toStringAsFixed(1)
+                    : '--',
                 unit: 'Hz',
               ),
               _ValueCard(
@@ -151,7 +218,9 @@ class _LiveScreenState extends State<LiveScreen> {
                 label: 'Severity',
                 value: (r == null || r.severity == 0) ? '--' : '${r.severity}',
                 unit: '/ 10',
-                caption: (r != null && r.severity == 0) ? 'not calibrated' : null,
+                caption: (r != null && r.severity == 0)
+                    ? 'not calibrated'
+                    : null,
               ),
             ],
           ),
@@ -162,7 +231,10 @@ class _LiveScreenState extends State<LiveScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _SessionStat(label: 'Time with tremor', value: '$tremorPct %'),
+                  _SessionStat(
+                    label: 'Time with tremor',
+                    value: '$tremorPct %',
+                  ),
                   _SessionStat(label: 'Episodes', value: '$_episodes'),
                   _SessionStat(label: 'Lost msgs', value: '$_lost'),
                 ],
@@ -170,7 +242,10 @@ class _LiveScreenState extends State<LiveScreen> {
             ),
           ),
           const SizedBox(height: 20),
-          Text('Dominant frequency (Hz), last 30 s', style: theme.textTheme.titleSmall),
+          Text(
+            'Dominant frequency (Hz), last 30 s',
+            style: theme.textTheme.titleSmall,
+          ),
           const SizedBox(height: 8),
           SizedBox(
             height: 180,
@@ -207,7 +282,12 @@ class _LiveScreenState extends State<LiveScreen> {
 class _StatusBanner extends StatelessWidget {
   final bool running;
   final bool tremor;
-  const _StatusBanner({required this.running, required this.tremor});
+  final Duration? elapsed; // null = never started, so no clock shown
+  const _StatusBanner({
+    required this.running,
+    required this.tremor,
+    this.elapsed,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -228,12 +308,20 @@ class _StatusBanner extends StatelessWidget {
       bg = scheme.primaryContainer;
       fg = scheme.onPrimaryContainer;
     }
+    final clock = elapsed == null ? '' : '  ·  ${formatClock(elapsed!)}';
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Text(
-        text,
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(color: fg),
+        '$text$clock',
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          color: fg,
+          // equal-width digits so the time doesn't jiggle as it changes
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
         textAlign: TextAlign.center,
       ),
     );
@@ -265,7 +353,8 @@ class _ValueCard extends StatelessWidget {
             Text(label, style: theme.textTheme.labelMedium),
             const SizedBox(height: 4),
             Text('$value $unit', style: theme.textTheme.headlineSmall),
-            if (caption != null) Text(caption!, style: theme.textTheme.labelSmall),
+            if (caption != null)
+              Text(caption!, style: theme.textTheme.labelSmall),
           ],
         ),
       ),
@@ -331,7 +420,9 @@ class _HistoryChart extends StatelessWidget {
           topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
           rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
           bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 36)),
+          leftTitles: AxisTitles(
+            sideTitles: SideTitles(showTitles: true, reservedSize: 36),
+          ),
         ),
       ),
     );

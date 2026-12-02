@@ -2,15 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../data/history_repository.dart';
 import '../data/tremor_source.dart';
 import '../models/device_status.dart';
+import 'history_screen.dart';
 import 'live_screen.dart';
 import 'test_screen.dart';
 
-/// Bottom tabs (Live / Test) and pop-up messages for device errors.
+/// Bottom tabs (Live / Test / History) and pop-up messages for device errors.
 class HomeShell extends StatefulWidget {
   final TremorSource source;
-  const HomeShell({super.key, required this.source});
+  final HistoryRepository history;
+  const HomeShell({super.key, required this.source, required this.history});
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -24,6 +27,7 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     _errSub = widget.source.errors.listen((e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(e.message)));
@@ -39,12 +43,13 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // IndexedStack keeps both screens alive when switching tabs
+      // IndexedStack keeps all screens alive when switching tabs
       body: IndexedStack(
         index: _tab,
         children: [
-          LiveScreen(source: widget.source),
-          TestScreen(source: widget.source),
+          LiveScreen(source: widget.source, history: widget.history),
+          TestScreen(source: widget.source, history: widget.history),
+          HistoryScreen(history: widget.history),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -60,6 +65,10 @@ class _HomeShellState extends State<HomeShell> {
             icon: Icon(Icons.assignment_outlined),
             selectedIcon: Icon(Icons.assignment),
             label: 'Test',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.history),
+            label: 'History',
           ),
         ],
       ),

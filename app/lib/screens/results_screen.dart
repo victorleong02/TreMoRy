@@ -1,17 +1,61 @@
 import 'package:flutter/material.dart';
 
+import '../data/history_repository.dart';
 import '../models/phase_result.dart';
+import '../utils/format.dart';
+import '../widgets/save_session_dialog.dart';
 
-class ResultsScreen extends StatelessWidget {
+/// Test results. If [history] is given (fresh test), a Save button is shown;
+/// when opened from the History tab it is left out.
+class ResultsScreen extends StatefulWidget {
   final List<PhaseResult> phases;
   final DateTime testedAt;
-  const ResultsScreen({super.key, required this.phases, required this.testedAt});
+  final String label;
+  final HistoryRepository? history;
+
+  const ResultsScreen({
+    super.key,
+    required this.phases,
+    required this.testedAt,
+    this.label = '',
+    this.history,
+  });
+
+  @override
+  State<ResultsScreen> createState() => _ResultsScreenState();
+}
+
+class _ResultsScreenState extends State<ResultsScreen> {
+  bool _saved = false;
+  late String _label = widget.label;
 
   PhaseResult? _get(TestPhase phase) {
-    for (final p in phases) {
+    for (final p in widget.phases) {
       if (p.phase == phase) return p;
     }
     return null;
+  }
+
+  Future<void> _save() async {
+    final label = await showSaveSessionDialog(
+      context,
+      title: 'Save test results?',
+      cancelText: 'Cancel',
+    );
+    if (label == null || !mounted) return;
+    await widget.history!.saveTest(
+      startedAt: widget.testedAt,
+      endedAt: DateTime.now(),
+      label: label,
+      phases: widget.phases,
+    );
+    if (!mounted) return;
+    setState(() {
+      _saved = true;
+      _label = label;
+    });
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Test saved to History')));
   }
 
   @override
@@ -33,7 +77,8 @@ class ResultsScreen extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           Text('Posture-hold test', style: theme.textTheme.titleLarge),
-          Text(_formatDate(testedAt), style: theme.textTheme.bodyMedium),
+          Text(formatDateTime(widget.testedAt) +
+              (_label.isEmpty ? '' : '   Volunteer $_label')),
           const SizedBox(height: 16),
           Card(
             child: Padding(
@@ -77,7 +122,15 @@ class ResultsScreen extends StatelessWidget {
             style: theme.textTheme.labelSmall,
           ),
           const SizedBox(height: 20),
-          const FilledButton(
+          if (widget.history != null) ...[
+            FilledButton.icon(
+              onPressed: _saved ? null : _save,
+              icon: Icon(_saved ? Icons.check : Icons.save),
+              label: Text(_saved ? 'Saved' : 'Save to history'),
+            ),
+            const SizedBox(height: 8),
+          ],
+          const OutlinedButton(
             onPressed: null, // PDF export comes later
             child: Text('Export PDF (coming later)'),
           ),
@@ -108,9 +161,4 @@ class ResultsScreen extends StatelessWidget {
       ],
     );
   }
-}
-
-String _formatDate(DateTime d) {
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
 }

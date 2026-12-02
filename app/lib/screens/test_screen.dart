@@ -7,12 +7,14 @@ import '../models/device_status.dart';
 import '../models/phase_result.dart';
 import '../models/tremor_result.dart';
 import 'results_screen.dart';
+import '../data/history_repository.dart';
 
 /// Posture-hold test. The DEVICE runs the sequence and gives buzzer cues;
 /// this screen only starts it and shows progress from the S messages.
 class TestScreen extends StatefulWidget {
   final TremorSource source;
-  const TestScreen({super.key, required this.source});
+  final HistoryRepository history;
+  const TestScreen({super.key, required this.source, required this.history});
 
   @override
   State<TestScreen> createState() => _TestScreenState();
@@ -96,6 +98,7 @@ class _TestScreenState extends State<TestScreen> {
       builder: (_) => ResultsScreen(
         phases: List.of(_phases),
         testedAt: _startedAt ?? DateTime.now(),
+        history: widget.history,
       ),
     ));
   }
