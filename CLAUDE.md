@@ -49,7 +49,7 @@ Save this file as `CLAUDE.md` in the project root so it loads every session.
 | Sensor 2 (optional, add later) | Index finger, AD0 = 3V3, address **0x69**, same I2C bus |
 | I2C buses | Two separate buses (the ESP32 has two I2C controllers). **Sensors: SDA = GPIO13, SCL = GPIO14** (`Wire1`, 100 kHz). **OLED: SDA = GPIO5, SCL = GPIO4** (`Wire`, used by U8g2; its Wire1 mode is an empty stub on ESP32). Separate so OLED redraws (36.5 ms per full frame at 400 kHz, measured) never block 100 Hz sampling. GPIO21/22 are not broken out on this board. |
 | Display | Onboard 0.96 inch OLED (SSD1306) at **0x3C**, SDA GPIO5 / SCL GPIO4 (confirmed by I2C scan, 2 Dec 2026). GPIO16 pulsed LOW then HIGH at start-up as OLED reset (harmless if not needed). |
-| Broken-out pins | Left: SVP(36), 25, 26, S1/CM/S0/CL (flash, never use), 3V, GND, 5V. Right: SVN(39), 16, 5, 4, 0, 2, 14, 12, 13, 15, RX, TX, 3V3, GND, GND, 5V. USB chip: CP210x. |
+| Broken-out pins | Left: SVP(36, ADC1), 25, 26, SD1(8)/CMD(11)/SD0(7)/CLK(6) (flash, never use), 3V3, GND, 5V. Right: SVN(39, ADC1), 16, 5, 4, 0, 2, 14, 12, 13, 15, RX(3), TX(1), 3V3, GND, GND, Vin(5V, check it is the same net as the left 5V). USB chip: CP210x. |
 | Buzzer | **TMB12A05** active magnetic buzzer (5 V, ~2.4 kHz, ~30 mA, 12 mm) on **GPIO25** via NPN transistor (2N2222A or BC547), 1 kOhm base resistor, 10 kOhm base pull-down. Active = built-in oscillator: firmware switches it on/off (no PWM tones). Coil type, so keep flyback diode D1. |
 | Power | **4 x AA alkaline** via SPST switch and series diode **D2 (1N4001)** to the dev board **5V pin**: ~5.6 V fresh, ~4.4 V when cells reach 1.3 V. Changed from 3 x AA (3 Dec 2026): the board's regulator is an AMS1117-3.3 ("1117 33" on the back), which needs ~4.4 V in; 3 x AA (3.6-4.5 V) would brown out early. D2 drops ~0.7 V so fresh cells stay below ~5.7 V, and also blocks reverse polarity and USB back-feeding. Never connect USB and battery at the same time. Never feed the battery to the 3V3 pin. |
 | Mounting | ESP32 + battery on the upper arm (velcro). Thin flexible wire to the forearm sensor across the elbow, with strain relief and a removable 4-pin connector. Short twisted SDA/SCL pairs, I2C at 100 kHz. |
@@ -104,7 +104,7 @@ Install CH340 or CP210x driver if no COM port appears. Use a data USB cable.
 
 **Signal chain:**
 1. Fixed **100 Hz** sampling via hardware timer or `vTaskDelayUntil` (not `delay()`).
-2. Sensor internal low-pass on; accelerometer range +/-2 g or +/-4 g; gyro +/-500 dps.
+2. Sensor internal low-pass on; accelerometer range +/-4 g, gyro +/-500 dps, DLPF_CFG 3 (~44 Hz).
 3. Band-pass about **3-12 Hz** (tremor band; voluntary movement is below ~3 Hz).
 4. Hann window, FFT on a **2.5-5 s sliding window**.
 5. Features: dominant frequency, RMS of band-passed accel plus gyro RMS, tremor-band power
@@ -114,7 +114,7 @@ Install CH340 or CP210x driver if no COM port appears. Use a data USB cable.
 
 **Firmware structure (as built):**
 - `samplingTask` (priority 5, core 1): `vTaskDelayUntil` every 10 ms, reads the sensor
-  (`SimSensor` until the MPU is wired), sends `ImuSample` (n, t_us, accel g, gyro dps) to a queue.
+  (MPU-6050/6500 via mpu.h on Wire1; SimSensor only if kForceSimSensor = true), sends `ImuSample` (n, t_us, accel g, gyro dps) to a queue.
 - `processingTask` (priority 2, core 1): handles BLE commands (the only task that changes the
   device state), band-pass (`bandpass.h`), 400-sample ring buffer + features every 50 samples
   from n = 499 (`features.h`), sends `R` messages while monitoring.
@@ -133,7 +133,7 @@ Install CH340 or CP210x driver if no COM port appears. Use a data USB cable.
    matches SciPy within 8 µg; all 129 windows give identical frequency and tremor flag vs
    tremor.analyse(); features take 6.0 ms per 0.5 s window. Scripts: capture_serial.py,
    compare_filter.py, compare_features.py.
-4. 4. ~~BLE service (NimBLE)~~ Done 2 Dec 2026 for monitoring (simulated sensor), tested with nRF
+4. ~~BLE service (NimBLE)~~ Done 2 Dec 2026 for monitoring (simulated sensor), tested with nRF
    Connect on iOS: START_MON/STOP/errors/disconnect all correct. BLE notifications add up to
    0.7 ms sampling jitter (no lost samples). START_TEST answers E,UNKNOWN_CMD until step 5.
 5. Test mode state machine with buzzer cues.
@@ -156,7 +156,7 @@ Summary:
   - TEST_RESULT (notify, read): result of each test phase `H,...`
   - STATUS (notify, read): state, test step and countdown, errors `S,...` / `E,...`
   - COMMAND (write): `START_MON`, `START_TEST`, `STOP`, `BEEP`
-  - INFO (read): protocol/firmware version, sensor type (`MPU6050`/`MPU6500`/`SIM`), battery
+  - INFO (read): protocol/firmware version, sensor type (`MPU6050`/`MPU6500`/`SIM`/`NONE`), battery
 - Format: ASCII text, comma-separated, type letter first, max 60 bytes per message.
   App must request MTU >= 64 (firmware prefers 247).
 - Live result fields: seq, t_ms, freq (Hz), RMS accel (mg), RMS gyro (dps), band power (%),

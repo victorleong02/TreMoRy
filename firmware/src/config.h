@@ -7,8 +7,7 @@ constexpr uint32_t kSerialBaud = 921600;  // must match monitor_speed and captur
 
 // ---- Versions (sent in the BLE INFO message) ----
 constexpr int kProtocolVersion = 1;                // docs/ble_protocol.md
-constexpr const char *kFirmwareVersion = "0.1.0";
-constexpr const char *kSensorName = "SIM";         // becomes MPU6050 / MPU6500 with the real sensor
+constexpr const char *kFirmwareVersion = "0.2.0";
 
 // ---- Serial output ----
 // false: readable log (state changes, R messages)   true: raw CSV + F lines for capture_serial.py
@@ -43,3 +42,10 @@ constexpr int kOledReset = 16;
 constexpr int kSensorSda = 13;  // sensor bus, Wire1
 constexpr int kSensorScl = 14;
 constexpr int kBuzzerPin = 25;
+
+// ---- Sensor (F1/F2) ----
+constexpr bool kForceSimSensor = false;      // true = ignore the real sensor, use the simulated signal
+constexpr uint8_t kSensorAddress = 0x68;     // forearm sensor, AD0 = GND
+constexpr uint32_t kSensorI2cHz = 100000;    // 100 kHz: long wire across the elbow
+constexpr uint16_t kSensorI2cTimeoutMs = 5;  // a stuck bus can never block sampling for long
+constexpr int kSensorFailLimit = 10;         // 10 failed reads in a row (0.1 s) -> E,SENSOR

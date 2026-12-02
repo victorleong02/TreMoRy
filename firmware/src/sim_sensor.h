@@ -10,6 +10,7 @@ struct ImuSample {
   int64_t t_us;      // time of the reading, microseconds since boot
   float ax, ay, az;  // acceleration, g
   float gx, gy, gz;  // rotation rate, deg/s
+  bool ok;           // false = the sensor read failed (I2C error)
 };
 
 class SimSensor {

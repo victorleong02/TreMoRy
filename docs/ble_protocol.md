@@ -108,7 +108,7 @@ Error codes:
 |---|---|
 | `BUSY` | Command not allowed in the current state |
 | `UNKNOWN_CMD` | Command not recognised |
-| `SENSOR` | Sensor not found or not responding |
+| `SENSOR` | Sensor not found (answer to `START_MON`), or stopped responding during a session (device returns to IDLE, reset needed) |
 | `POSTURE_TIMEOUT` | Arm did not reach the posture in time; test aborted -> IDLE |
 
 ## 7. TEST_RESULT: result of each phase (type `H`)
@@ -140,8 +140,13 @@ I,<protocol_version>,<firmware_version>,<sensor>,<battery_mv>
 |---|---|
 | protocol_version | `1` |
 | firmware_version | e.g. `0.1.0` |
-| sensor | `MPU6050`, `MPU6500`, `SIM` (simulated signal, no sensor), `NONE` |
+| sensor | `MPU6050`, `MPU6500`, `SIM` (simulated signal, set by `kForceSimSensor` for bench tests), `NONE` (no sensor found) |
 | battery_mv | millivolts, or `-1` if not measured |
+
+| battery_mv | millivolts, or `-1` if not measured |
+
+`NONE` = no sensor found at start-up; `START_MON` then answers `E,SENSOR`. If the sensor stops
+answering during a session, the device sends `E,SENSOR`, returns to IDLE and needs a reset.
 
 Example: `I,1,0.1.0,SIM,-1`
 
