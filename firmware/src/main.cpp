@@ -1,99 +1,61 @@
-// TreMoRy firmware - Step 1: "alive" test + I2C pin scanner
-// Goal: find which pins the onboard OLED uses (address 0x3C),
-// and later confirm the MPU sensor (0x68 / 0x69) and its WHO_AM_I.
+// TreMoRy firmware - OLED hello
+// Shows text + a moving bar on the onboard 0.96" OLED and measures how long
+// one full screen update takes (evidence for the separate-bus decision).
 
 #include <Arduino.h>
 #include <Wire.h>
+#include <U8g2lib.h>
 
-// Pin pairs to try as (SDA, SCL). Flash pins 6-11 are never tried.
-// 21/22 are not on this board's headers but could be wired to the OLED inside.
-struct PinPair {
-  int sda;
-  int scl;
-  const char *name;
-};
-const PinPair kPairs[] = {
-    {13, 14, "sensor bus"},  // MPU sensors (decided 2 Dec 2026)
-    {5, 4, "OLED bus"},      // onboard display (confirmed by scan)
-};
-const int kNumPairs = sizeof(kPairs) / sizeof(kPairs[0]);
+// OLED pins, confirmed by the I2C scan (2 Dec 2026)
+const int kOledSda = 5;
+const int kOledScl = 4;
+const int kOledReset = 16;
+const uint32_t kOledBusHz = 400000;  // 400 kHz: the OLED has this bus to itself
 
-// Many OLED boards hold the display in reset until GPIO16 goes HIGH
-const int kOledResetPin = 16;
-
-const char *describe(uint8_t addr) {
-  switch (addr) {
-    case 0x3C:
-    case 0x3D: return "OLED display (SSD1306)";
-    case 0x68: return "MPU sensor, AD0 = GND (forearm)";
-    case 0x69: return "MPU sensor, AD0 = 3V3 (finger)";
-    default:   return "unknown device";
-  }
-}
-
-// Read one register. Returns true if the device answered.
-bool readRegister(uint8_t addr, uint8_t reg, uint8_t &value) {
-  Wire.beginTransmission(addr);
-  Wire.write(reg);
-  if (Wire.endTransmission(false) != 0) return false;  // false = keep the bus (repeated start)
-  if (Wire.requestFrom(addr, (uint8_t)1) != 1) return false;
-  value = Wire.read();
-  return true;
-}
-
-void checkWhoAmI(uint8_t addr) {
-  uint8_t id;
-  if (!readRegister(addr, 0x75, id)) {  // 0x75 = WHO_AM_I
-    Serial.println("      WHO_AM_I read failed");
-    return;
-  }
-  Serial.printf("      WHO_AM_I = 0x%02X -> ", id);
-  if (id == 0x68)      Serial.println("MPU-6050");
-  else if (id == 0x70) Serial.println("MPU-6500");
-  else                 Serial.println("unexpected value (check the module)");
-}
-
-void scanPair(const PinPair &p) {
-  Serial.printf("%-10s SDA=%2d SCL=%2d : ", p.name, p.sda, p.scl);
-  Wire.begin(p.sda, p.scl, 100000);  // 100 kHz, same speed as the final design
-  Wire.setTimeOut(20);               // ms; stops a dead bus from hanging the scan
-
-  int found = 0;
-  for (uint8_t addr = 1; addr < 127; addr++) {
-    Wire.beginTransmission(addr);
-    if (Wire.endTransmission() == 0) {  // 0 = a device acknowledged
-      if (found == 0) Serial.println();
-      Serial.printf("    found 0x%02X  %s\n", addr, describe(addr));
-      if (addr == 0x68 || addr == 0x69) checkWhoAmI(addr);
-      found++;
-    }
-  }
-  if (found == 0) Serial.println("nothing");
-  Wire.end();  // release the pins before trying the next pair
-}
+// SSD1306 128x64, full frame buffer ("F"), on the first I2C controller (Wire).
+// U8g2 starts Wire on these pins and pulses the reset pin itself at start-up.
+// (U8g2's Wire1 mode is an empty stub on ESP32, so the sensors use Wire1 instead.)
+U8G2_SSD1306_128X64_NONAME_F_HW_I2C oled(U8G2_R0, kOledReset, kOledScl, kOledSda);
 
 void setup() {
   Serial.begin(115200);
-  delay(1000);  // give the serial monitor time to connect
-
+  delay(500);
   Serial.println();
-  Serial.println("=== TreMoRy is alive ===");
-  Serial.printf("Chip: %s rev %d, %d cores, %d MHz\n", ESP.getChipModel(),
-                ESP.getChipRevision(), ESP.getChipCores(), ESP.getCpuFreqMHz());
-  Serial.printf("MAC : %012llX\n", ESP.getEfuseMac());
+  Serial.println("=== TreMoRy OLED hello ===");
 
-  // Release the OLED from reset (harmless if this board doesn't need it)
-  pinMode(kOledResetPin, OUTPUT);
-  digitalWrite(kOledResetPin, LOW);
-  delay(50);
-  digitalWrite(kOledResetPin, HIGH);
-  delay(50);
+  // U8g2 calls Wire.begin(5, 4) itself inside begin().
+  // Wire1 (the second controller) stays free for the sensors on 13/14.
+  oled.setBusClock(kOledBusHz);
+  oled.begin();
 }
 
 void loop() {
-  Serial.println();
-  Serial.println("--- I2C scan ---");
-  for (int i = 0; i < kNumPairs; i++) scanPair(kPairs[i]);
-  Serial.println("--- done, next scan in 5 s ---");
-  delay(5000);  // fine here: this test sketch does no sampling
+  static uint32_t frame = 0;
+  char line[24];
+
+  // 1. Draw into the frame buffer in RAM (fast, no I2C traffic yet)
+  oled.clearBuffer();
+  oled.setFont(u8g2_font_helvB12_tr);
+  oled.drawStr(0, 14, "TreMoRy");
+
+  oled.setFont(u8g2_font_6x10_tr);
+  snprintf(line, sizeof(line), "Uptime: %lu s", (unsigned long)(millis() / 1000));
+  oled.drawStr(0, 32, line);
+  snprintf(line, sizeof(line), "Frame : %lu", (unsigned long)frame);
+  oled.drawStr(0, 44, line);
+
+  int x = (frame * 4) % 128;   // bar slides across the bottom
+  oled.drawBox(x, 54, 16, 8);  // parts past the edge are clipped
+
+  // 2. Send the whole buffer (1 KB) over I2C - this is the slow part
+  uint32_t t0 = micros();
+  oled.sendBuffer();
+  uint32_t sendUs = micros() - t0;
+
+  if (frame % 20 == 0) {
+    Serial.printf("frame %lu: sendBuffer took %lu us\n", (unsigned long)frame,
+                  (unsigned long)sendUs);
+  }
+  frame++;
+  delay(100);  // ~10 frames/s; fine here because nothing else is running yet
 }

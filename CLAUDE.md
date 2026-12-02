@@ -47,14 +47,14 @@ Save this file as `CLAUDE.md` in the project root so it loads every session.
 | Sensor | Plan: GY-521 **MPU-6050** for the prototype. Team also owns a GY-6500 **MPU-6500**. |
 | Sensor 1 | Forearm (anterior), AD0 = GND, address **0x68** |
 | Sensor 2 (optional, add later) | Index finger, AD0 = 3V3, address **0x69**, same I2C bus |
-| I2C buses | Two separate buses (the ESP32 has two I2C controllers). **Sensors: SDA = GPIO13, SCL = GPIO14** (`Wire`, 100 kHz). **OLED: SDA = GPIO5, SCL = GPIO4** (`Wire1`, wired inside the board). Separate so OLED redraws (~100 ms) never block 100 Hz sampling. GPIO21/22 are not broken out on this board. |
+| I2C buses | Two separate buses (the ESP32 has two I2C controllers). **Sensors: SDA = GPIO13, SCL = GPIO14** (`Wire1`, 100 kHz). **OLED: SDA = GPIO5, SCL = GPIO4** (`Wire`, used by U8g2; its Wire1 mode is an empty stub on ESP32). Separate so OLED redraws (36.5 ms per full frame at 400 kHz, measured) never block 100 Hz sampling. GPIO21/22 are not broken out on this board. |
 | Display | Onboard 0.96 inch OLED (SSD1306) at **0x3C**, SDA GPIO5 / SCL GPIO4 (confirmed by I2C scan, 2 Dec 2026). GPIO16 pulsed LOW then HIGH at start-up as OLED reset (harmless if not needed). |
 | Broken-out pins | Left: SVP(36), 25, 26, S1/CM/S0/CL (flash, never use), 3V, GND, 5V. Right: SVN(39), 16, 5, 4, 0, 2, 14, 12, 13, 15, RX, TX, 3V3, GND, GND, 5V. USB chip: CP210x. |
 | Buzzer | 3-5 V passive buzzer on **GPIO25** via NPN transistor (2N2222 or BC547), 1 kOhm base resistor. Flyback diode only if the buzzer is a coil type, not needed for piezo. Driven with PWM tones. |
 | Power | **3 x AA alkaline** (about 4.5 V fresh, ~3.6 V drained) via SPST switch to the dev board **5V pin**. No buck converter. Onboard regulator gives 3.3 V for the sensors. Brownouts possible late in battery life; use fresh cells for demos. Never connect USB and battery at the same time. Never feed the battery to the 3V3 pin. |
 | Mounting | ESP32 + battery on the upper arm (velcro). Thin flexible wire to the forearm sensor across the elbow, with strain relief and a removable 4-pin connector. Short twisted SDA/SCL pairs, I2C at 100 kHz. |
 
-**Sensor driver rule:** use **register-level `Wire` reads**, not the Adafruit MPU6050 library.
+**Sensor driver rule:** use **register-level `Wire1` reads** (sensor bus), not the Adafruit MPU6050 library.
 Accept WHO_AM_I (reg 0x75) = **0x68 (MPU-6050) or 0x70 (MPU-6500)**, since cheap "6050"
 modules are often 6500s and the Adafruit library rejects 0x70. Data registers 0x3B-0x48 are the
 same on both. Low-pass config differs slightly (6500 has ACCEL_CONFIG2 at 0x1D).
@@ -75,7 +75,7 @@ board) and MPU-6050 chip symbols as stand-ins for the GY-521 modules.
 - Buzzer: +5V -> BZ1 -> Q1 collector, Q1 emitter -> GND, IO25 (BUZ_CTRL) -> R1 1k -> Q1 base.
 - PWR_FLAGs on +5V, GND, +3V3. ERC clean apart from ignorable SPICE/footprint warnings.
 - Still to do: confirm D1 direction or delete it (piezo), add a connector symbol for the dev board
-  5V pin, add notes (onboard OLED, pins TBC), change the SDA/SCL labels to IO13/IO14, export PDF.
+- 5V pin, add notes (onboard OLED on IO5/IO4 inside the dev board), change the SDA/SCL labels to IO13/IO14, export PDF.
 - Claude Code should NOT edit the KiCad files.
 
 ## 5. Firmware plan (PlatformIO, Arduino framework)
@@ -107,9 +107,9 @@ Install CH340 or CP210x driver if no COM port appears. Use a data USB cable.
 7. OLED redraws must never block sampling (use a separate task or low update rate).
 
 **Firmware steps, in order:**
-1. "TreMoRy is alive" serial test + I2C scanner that tries several SDA/SCL pairs
-   ({5,4},{4,5},{4,15},{21,22},{22,21},{17,16},{27,26}). Some boards need GPIO16 pulsed to
-   release the OLED from reset. Goal: find the OLED pins (0x3C) and confirm 0x68 for the sensor.
+1. ~~"TreMoRy is alive" serial test + I2C scanner~~ Done 2 Dec 2026: OLED found at 0x3C on SDA5/SCL4
+   (GPIO16 pulsed as OLED reset). OLED hello with U8g2 also works (36.5 ms per full frame at 400 kHz).
+   Sensor 0x68 + WHO_AM_I still to confirm on SDA13/SCL14 after soldering.
 2. WHO_AM_I read + raw accel/gyro logging at 100 Hz to serial as CSV
    (`t_ms,ax,ay,az,gx,gy,gz` in g and dps). Check timestamps are evenly spaced.
 3. Port the validated Python algorithm to C++; compare outputs on the same recording.
@@ -143,15 +143,20 @@ Summary:
 
 ## 7. App (Flutter, Android)
 
-Packages: `flutter_blue_plus`, `fl_chart`, `pdf` + `printing`, `provider` or `riverpod`,
-`sqflite` or `hive`, `permission_handler`. Test on a real phone (emulator has no Bluetooth).
-Screens: scan/connect, live monitoring (values + chart), test mode (step prompts, progress,
-results), history, PDF export. Keep it simple for physiotherapists and caregivers.
+Packages in use: `fl_chart`, `sqflite` + `path`, `share_plus` + `path_provider`.
+Still to add: `flutter_blue_plus` + `permission_handler` (real device), `pdf` + `printing` (report).
+State is handled with plain StatefulWidgets (no provider/riverpod), kept simple on purpose.
+Test on a real phone for BLE (emulator has no Bluetooth).
 
-Setup status (Windows): Flutter, Android Studio, VS Code, Git, PlatformIO installed.
-`flutter doctor` still needs Android SDK Command-line Tools (Android Studio > SDK Manager >
-SDK Tools) and `flutter doctor --android-licenses`. Then enable USB debugging and check
-`flutter devices`.
+Built so far (with a mock device that sends real protocol strings): live monitoring (values,
+30 s charts, % time with tremor, episodes, lost messages, elapsed clock), test mode (steps,
+countdown, results), history (SQLite, swipe to delete, detail screens), CSV export via the
+Share sheet. Still to do: scan/connect screen + real BLE source, PDF export.
+Keep it simple for physiotherapists and caregivers.
+
+Setup (Windows): Flutter 3.50, Android Studio, VS Code, Git, PlatformIO installed; NDK
+28.2.13676358 installed; emulator Medium_Phone_API_37.0 works. Analysis: run the app's
+CSV export through `analysis/analyse_app_export.py`.
 
 ## 8. Analysis (Python)
 
