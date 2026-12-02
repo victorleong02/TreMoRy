@@ -8,7 +8,7 @@
       "internal_id": "",
       "mfg": "",
       "mpn": "",
-      "sch_revision": "1"
+      "sch_revision": "2"
     },
     "layer_pairs": [],
     "layer_presets": [],
@@ -430,7 +430,7 @@
         "uuid": "2eeb0dce-0920-4c3e-ac09-156d72c9433b"
       }
     ],
-    "used_designators": "#FLG1-3,#PWR1-9,BT1,BZ1,D1,Q1,R1-2,SW1-2,U1-4,U2_FOREARM1,U3_FINGER1",
+    "used_designators": "#FLG1-3,#PWR1-9,BT1,BZ1,D1-3,Q1-2,R1-2,SW1-2,U1-4,U2_FOREARM1,U3_FINGER1",
     "variants": []
   },
   "sheets": [

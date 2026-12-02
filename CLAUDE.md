@@ -50,8 +50,8 @@ Save this file as `CLAUDE.md` in the project root so it loads every session.
 | I2C buses | Two separate buses (the ESP32 has two I2C controllers). **Sensors: SDA = GPIO13, SCL = GPIO14** (`Wire1`, 100 kHz). **OLED: SDA = GPIO5, SCL = GPIO4** (`Wire`, used by U8g2; its Wire1 mode is an empty stub on ESP32). Separate so OLED redraws (36.5 ms per full frame at 400 kHz, measured) never block 100 Hz sampling. GPIO21/22 are not broken out on this board. |
 | Display | Onboard 0.96 inch OLED (SSD1306) at **0x3C**, SDA GPIO5 / SCL GPIO4 (confirmed by I2C scan, 2 Dec 2026). GPIO16 pulsed LOW then HIGH at start-up as OLED reset (harmless if not needed). |
 | Broken-out pins | Left: SVP(36), 25, 26, S1/CM/S0/CL (flash, never use), 3V, GND, 5V. Right: SVN(39), 16, 5, 4, 0, 2, 14, 12, 13, 15, RX, TX, 3V3, GND, GND, 5V. USB chip: CP210x. |
-| Buzzer | 3-5 V passive buzzer on **GPIO25** via NPN transistor (2N2222 or BC547), 1 kOhm base resistor. Flyback diode only if the buzzer is a coil type, not needed for piezo. Driven with PWM tones. |
-| Power | **3 x AA alkaline** (about 4.5 V fresh, ~3.6 V drained) via SPST switch to the dev board **5V pin**. No buck converter. Onboard regulator gives 3.3 V for the sensors. Brownouts possible late in battery life; use fresh cells for demos. Never connect USB and battery at the same time. Never feed the battery to the 3V3 pin. |
+| Buzzer | **TMB12A05** active magnetic buzzer (5 V, ~2.4 kHz, ~30 mA, 12 mm) on **GPIO25** via NPN transistor (2N2222A or BC547), 1 kOhm base resistor, 10 kOhm base pull-down. Active = built-in oscillator: firmware switches it on/off (no PWM tones). Coil type, so keep flyback diode D1. |
+| Power | **4 x AA alkaline** via SPST switch and series diode **D2 (1N4001)** to the dev board **5V pin**: ~5.6 V fresh, ~4.4 V when cells reach 1.3 V. Changed from 3 x AA (3 Dec 2026): the board's regulator is an AMS1117-3.3 ("1117 33" on the back), which needs ~4.4 V in; 3 x AA (3.6-4.5 V) would brown out early. D2 drops ~0.7 V so fresh cells stay below ~5.7 V, and also blocks reverse polarity and USB back-feeding. Never connect USB and battery at the same time. Never feed the battery to the 3V3 pin. |
 | Mounting | ESP32 + battery on the upper arm (velcro). Thin flexible wire to the forearm sensor across the elbow, with strain relief and a removable 4-pin connector. Short twisted SDA/SCL pairs, I2C at 100 kHz. |
 
 **Sensor driver rule:** use **register-level `Wire1` reads** (sensor bus), not the Adafruit MPU6050 library.
@@ -67,14 +67,16 @@ broken out, use GPIO36 (SVP) or GPIO39 (SVN), TBC.
 
 Located in `hardware/`. Drawn with the ESP32-WROOM-32 module symbol (stand-in for the dev
 board) and MPU-6050 chip symbols as stand-ins for the GY-521 modules.
-- Power: BT1 (3xAA) -> SW2 -> +5V (note: to dev board 5V pin), BT1 negative -> GND.
+- Power: BT1 (4xAA) -> SW2 -> +5V (note: to dev board 5V pin), BT1 negative -> GND.
 - U1 VDD = +3V3 (dev board regulator output), feeds U2/U3 VDD and VLOGIC.
 - I2C: sensor bus labels SDA (IO13) and SCL (IO14) shared by U1, U2, U3. The OLED bus (IO5/IO4) is
   inside the dev board, not drawn (add a note).
 - U2 (forearm) AD0 -> GND; U3 (finger) AD0 -> +3V3; unused sensor pins no-connect.
 - Buzzer: +5V -> BZ1 -> Q1 collector, Q1 emitter -> GND, IO25 (BUZ_CTRL) -> R1 1k -> Q1 base.
-- PWR_FLAGs on +5V, GND, +3V3. ERC clean apart from ignorable SPICE/footprint warnings.
-- Still to do: confirm D1 direction or delete it (piezo), add a connector symbol for the dev board
+- Power: BT1 (4xAA alkaline) -> SW2 -> D2 (1N4001, cathode to +5V) -> +5V (dev board 5V pin).
+- Buzzer: TMB12A05 with D1 (1N4148) across it; Q1 2N2222A, R1 1k, R2 10k base pull-down.
+- PWR_FLAGs on +5V, GND, +3V3. ERC: 0 errors, 0 warnings (3 Dec 2026). PDF in docs/tremory.pdf.
+- Optional later: J1 connector for the forearm cable; battery divider into IO36/IO39.
 - 5V pin, add notes (onboard OLED on IO5/IO4 inside the dev board), change the SDA/SCL labels to IO13/IO14, export PDF.
 - Claude Code should NOT edit the KiCad files.
 
@@ -223,7 +225,8 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
 ## 11. Changes from the submitted proposal (must be justified in the report)
 
 - BLE instead of Wi-Fi/MQTT and web dashboard.
-- 3 x AA alkaline instead of LiPo + TP4056 (safer, no protection circuit needed).
+- 4 x AA alkaline + series diode instead of LiPo + TP4056 (safer, no protection circuit needed).
+- 3 x AA was planned first but rejected: the board's AMS1117 regulator needs ~4.4 V input.
 - ESP32 board with built-in 0.96 inch OLED instead of a separate 1.3/2.42 inch OLED.
 - Test protocol: rest baseline + flexion + extension holds, buzzer cues.
 - NPN transistor buzzer driver added.
@@ -236,9 +239,10 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
 1. ~~Run the I2C scan~~ Done 2 Dec 2026: OLED at 0x3C on SDA5/SCL4. Still to confirm: sensor at 0x68
    and its WHO_AM_I on SDA13/SCL14, after the headers are soldered.
 2. ~~Finalise SDA/SCL~~ Decided: sensors on their own bus, SDA13/SCL14. Update the KiCad labels.
-3. Confirm buzzer type (piezo vs coil) and transistor part number and leg order.
-4. Order any missing parts (sensors, jumper and thin flexible wire, 3xAA holder with switch,
-   transistors, velcro).
+3. ~~Confirm buzzer type~~ Decided: TMB12A05 (active, magnetic, 5 V). Still to confirm:
+   transistor part number (2N2222A or BC547) and its leg order.
+4. Order any missing parts (~~sensors, jumper and thin flexible wire~~, ~~4xAA holder with switch~~,
+   ~~transistors~~, velcro, 1N4001 diode for D2, 1N4148 diode for D1, ~~TMB12A05 buzzer~~).
 5. ~~Define docs/ble_protocol.md~~ Done (v1 draft, 2 Dec 2026).
 6. Check course rules on AI tool use; note usage in the report.
 7. OLED screens: deferred (decide at firmware step 6). Proposal: start-up (sensor, battery), Idle
