@@ -5,6 +5,7 @@ Usage (close the PlatformIO Serial Monitor first, only one program can use the p
     -> saves data/sim_board.csv  (port, seconds, file name)
 
 The board is reset when recording starts, so the recording begins from boot.
+The column names come from the header line the firmware prints at start-up.
 Lines starting with '#' (firmware reports) are printed here, not saved.
 """
 import sys
@@ -13,14 +14,13 @@ from pathlib import Path
 
 import serial
 
-HEADER = "t_ms,ax,ay,az,gx,gy,gz"
-N_FIELDS = 7
+BAUD = 921600  # must match kSerialBaud in firmware/src/config.h
 
 
-def is_data_line(line: str) -> bool:
-    """True for a complete CSV line of 7 numbers (skips boot text and cut-off lines)."""
+def is_data_line(line: str, n_fields: int) -> bool:
+    """True for a complete CSV line of numbers (skips boot text and cut-off lines)."""
     parts = line.split(",")
-    if len(parts) != N_FIELDS:
+    if len(parts) != n_fields:
         return False
     try:
         [float(p) for p in parts]
@@ -39,7 +39,7 @@ def main():
 
     ser = serial.Serial()
     ser.port = port
-    ser.baudrate = 115200
+    ser.baudrate = BAUD
     ser.timeout = 1
     ser.dtr = False  # set before opening so the board isn't held in reset / boot mode
     ser.rts = False
@@ -50,11 +50,12 @@ def main():
     time.sleep(0.1)
     ser.rts = False
 
+    header = None
+    n_fields = 0
     rows = 0
     ignored = 0
-    print(f"Recording {seconds:.0f} s from {port} ...")
+    print(f"Recording {seconds:.0f} s from {port} at {BAUD} baud ...")
     with out.open("w", newline="") as f:
-        f.write(HEADER + "\n")
         t_end = time.time() + seconds
         while time.time() < t_end:
             raw = ser.readline()
@@ -63,12 +64,23 @@ def main():
             line = raw.decode("ascii", errors="replace").strip()
             if line.startswith("#"):
                 print(line)  # firmware report (timing, dropped samples)
-            elif is_data_line(line):
+            elif header is None:
+                if line.startswith("n,") or line.startswith("t_ms,"):
+                    header = line  # the firmware's column names
+                    n_fields = len(header.split(","))
+                    f.write(header + "\n")
+                else:
+                    ignored += 1  # boot messages before the header
+            elif is_data_line(line, n_fields):
                 f.write(line + "\n")
                 rows += 1
             else:
-                ignored += 1  # boot messages, the header line, partial lines
+                ignored += 1  # partial or corrupted lines
     ser.close()
+
+    if header is None:
+        print("No header line received. Is the board running the right firmware, "
+              f"and is it set to {BAUD} baud?")
     print(f"Saved {rows} samples to {out} ({ignored} other lines ignored)")
 
 

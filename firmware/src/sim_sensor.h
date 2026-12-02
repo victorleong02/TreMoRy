@@ -6,6 +6,7 @@
 
 // One reading from the IMU (real or simulated)
 struct ImuSample {
+  uint32_t n;        // sample number since start (0, 1, 2, ...)
   int64_t t_us;      // time of the reading, microseconds since boot
   float ax, ay, az;  // acceleration, g
   float gx, gy, gz;  // rotation rate, deg/s
