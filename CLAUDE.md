@@ -80,15 +80,19 @@ board) and MPU-6050 chip symbols as stand-ins for the GY-521 modules.
 
 ## 5. Firmware plan (PlatformIO, Arduino framework)
 
-`firmware/platformio.ini` starting point:
+`firmware/platformio.ini` (current):
 ```ini
 [env:esp32dev]
 platform = espressif32
 board = esp32dev
 framework = arduino
-monitor_speed = 115200
+monitor_speed = 921600
 upload_speed = 115200
 monitor_filters = esp32_exception_decoder
+lib_deps =
+    olikraus/U8g2@^2.35.0
+    kosme/arduinoFFT@^2.0.0
+    h2zero/NimBLE-Arduino@^2.1.0
 ```
 Add libraries only when needed: `h2zero/NimBLE-Arduino` (BLE), `kosme/arduinoFFT` (FFT),
 `olikraus/U8g2` (OLED). Do not add the Adafruit MPU6050 library.
@@ -106,14 +110,30 @@ Install CH340 or CP210x driver if no COM port appears. Use a data USB cable.
 6. Send results to the phone at **1-2 Hz** over BLE.
 7. OLED redraws must never block sampling (use a separate task or low update rate).
 
+**Firmware structure (as built):**
+- `samplingTask` (priority 5, core 1): `vTaskDelayUntil` every 10 ms, reads the sensor
+  (`SimSensor` until the MPU is wired), sends `ImuSample` (n, t_us, accel g, gyro dps) to a queue.
+- `processingTask` (priority 2, core 1): handles BLE commands (the only task that changes the
+  device state), band-pass (`bandpass.h`), 400-sample ring buffer + features every 50 samples
+  from n = 499 (`features.h`), sends `R` messages while monitoring.
+- NimBLE runs on core 0 (`ble_link.h`); BLE callbacks only post commands to a queue.
+- Settings in `config.h`, copied from `analysis/tremor.py` CONFIG (keep identical).
+- Serial at 921600 baud. `kSerialRawLog = true` prints raw CSV + `F` lines for
+  `capture_serial.py` / `compare_features.py`; `false` prints a readable log.
+
 **Firmware steps, in order:**
 1. ~~"TreMoRy is alive" serial test + I2C scanner~~ Done 2 Dec 2026: OLED found at 0x3C on SDA5/SCL4
    (GPIO16 pulsed as OLED reset). OLED hello with U8g2 also works (36.5 ms per full frame at 400 kHz).
    Sensor 0x68 + WHO_AM_I still to confirm on SDA13/SCL14 after soldering.
 2. WHO_AM_I read + raw accel/gyro logging at 100 Hz to serial as CSV
    (`t_ms,ax,ay,az,gx,gy,gz` in g and dps). Check timestamps are evenly spaced.
-3. Port the validated Python algorithm to C++; compare outputs on the same recording.
-4. BLE service (NimBLE), test with nRF Connect before the app.
+3. ~~Port the validated Python algorithm to C++~~ Done 2 Dec 2026 (simulated sensor): band-pass
+   matches SciPy within 8 µg; all 129 windows give identical frequency and tremor flag vs
+   tremor.analyse(); features take 6.0 ms per 0.5 s window. Scripts: capture_serial.py,
+   compare_filter.py, compare_features.py.
+4. 4. ~~BLE service (NimBLE)~~ Done 2 Dec 2026 for monitoring (simulated sensor), tested with nRF
+   Connect on iOS: START_MON/STOP/errors/disconnect all correct. BLE notifications add up to
+   0.7 ms sampling jitter (no lost samples). START_TEST answers E,UNKNOWN_CMD until step 5.
 5. Test mode state machine with buzzer cues.
 6. OLED display, second sensor, battery voltage reading (optional divider into GPIO36 or GPIO39, TBC).
 
@@ -127,6 +147,8 @@ must both follow that file. Any change there = bump the protocol version and upd
 Summary:
 - ESP32 = BLE peripheral (NimBLE), phone = central (flutter_blue_plus). One phone at a time.
 - Advertised name `TreMoRy-XXXX` (last 4 hex digits of the MAC).
+- Advertising contains the name only (name + 128-bit UUID exceed 31 bytes); the app finds the
+  device by the name prefix `TreMoRy-`. XXXX = last 4 hex digits of the Bluetooth MAC.
 - One service `b6f20001-3c8a-4e5d-9f17-2a4c6e8d0b31` with five characteristics:
   - LIVE (notify): live result `R,...` at 2 Hz while monitoring or testing
   - TEST_RESULT (notify, read): result of each test phase `H,...`
@@ -219,6 +241,15 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
    transistors, velcro).
 5. ~~Define docs/ble_protocol.md~~ Done (v1 draft, 2 Dec 2026).
 6. Check course rules on AI tool use; note usage in the report.
+7. OLED screens: deferred (decide at firmware step 6). Proposal: start-up (sensor, battery), Idle
+   (TreMoRy-XXXX, phone connected?), Monitoring (big freq or "--", RMS mg, TREMOR, elapsed time;
+   doubles as demo backup if BLE fails), Test (step + big countdown), Errors. Own low-priority
+   task, 2 Hz redraw. Open: live values vs status only, show severity, blank screen to save battery.
+8. Android phone for app testing: the app cannot be built for iPhone (needs a Mac) and the
+   emulator has no Bluetooth. Find a teammate's Android or plan test sessions with the borrowed
+   demo phone. Firmware BLE can be tested with nRF Connect on iOS.
+9. BLE notify causes up to 0.7 ms sampling jitter. Acceptable for now; if real-sensor results
+   suffer, switch to the MPU's own 100 Hz clock + FIFO.
 
 ## 13. How to work with me (rules for Claude Code)
 

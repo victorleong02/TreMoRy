@@ -1,20 +1,26 @@
-// TreMoRy firmware - Step 3c: full tremor algorithm on the board
-// Simulated sensor. Serial output:
-//   n,t_ms,ax,ay,az,gx,gy,gz        raw samples (100 per second), so Python can redo everything
-//   F,n,t_ms,dom_freq_hz,...        features computed ON the board (2 per second)
-//   # ...                           reports (timing, dropped samples, compute time)
-// analysis/compare_features.py checks the board's features against tremor.analyse().
+// TreMoRy firmware - Step 4a: BLE monitoring (simulated sensor)
+// Phone (nRF Connect or the app) connects, writes START_MON, receives "R,..." at 2 Hz, writes STOP.
+// Follows docs/ble_protocol.md version 1. Test mode (START_TEST) comes in step 5.
 
 #include <Arduino.h>
+#include <math.h>
 #include "config.h"
 #include "sim_sensor.h"
 #include "bandpass.h"
 #include "features.h"
+#include "ble_link.h"
+
+enum class DeviceState { Idle, Monitoring };
 
 static QueueHandle_t sampleQueue;             // sampling task -> processing task
 static SimSensor sim;
 static FeatureWindow window;                  // ~22 KB, kept out of the task's stack
+static BleLink ble;
 static volatile uint32_t droppedSamples = 0;  // queue was full (processing too slow)
+
+// Only the processing task changes these
+static DeviceState state = DeviceState::Idle;
+static uint32_t liveSeq = 0;  // "R" message counter, restarts at 0 for each session
 
 // ---- Sampling task: wakes every 10 ms exactly, reads the sensor, queues the sample ----
 static void samplingTask(void *) {
@@ -35,12 +41,48 @@ static void samplingTask(void *) {
   }
 }
 
-// ---- Processing task: filter, window, features every 0.5 s, serial output ----
+// ---- State machine ----
+static void setState(DeviceState newState) {
+  state = newState;
+  const char *msg = (newState == DeviceState::Monitoring) ? "S,MON" : "S,IDLE";
+  ble.setStatus(msg);
+  Serial.printf("# state -> %s\n", msg);
+}
+
+static void handleCommand(Command cmd) {
+  switch (cmd) {
+    case Command::StartMon:
+      if (state != DeviceState::Idle) {
+        ble.sendError("BUSY");  // protocol: only allowed in IDLE
+      } else {
+        liveSeq = 0;
+        setState(DeviceState::Monitoring);
+      }
+      break;
+    case Command::StartTest:
+      ble.sendError("UNKNOWN_CMD");  // TEMPORARY: test mode is added in step 5
+      break;
+    case Command::Stop:
+    case Command::Disconnected:
+      setState(DeviceState::Idle);
+      break;
+    case Command::Beep:
+      Serial.println("# BEEP (buzzer not wired yet)");
+      break;
+    case Command::Unknown:
+      ble.sendError("UNKNOWN_CMD");
+      break;
+  }
+}
+
+// ---- Processing task: commands, filter, window, features, BLE + serial output ----
 static void processingTask(void *) {
   BandPass bp[6];  // one filter per axis (ax, ay, az, gx, gy, gz)
 
-  Serial.println("n,t_ms,ax,ay,az,gx,gy,gz");
-  Serial.println("F,n,t_ms,dom_freq_hz,rms_acc_g,rms_gyro_dps,band_fraction,peak_power,tremor");
+  if (kSerialRawLog) {
+    Serial.println("n,t_ms,ax,ay,az,gx,gy,gz");
+    Serial.println("F,n,t_ms,dom_freq_hz,rms_acc_g,rms_gyro_dps,band_fraction,peak_power,tremor");
+  }
 
   ImuSample s;
   int64_t prevUs = -1;
@@ -52,30 +94,49 @@ static void processingTask(void *) {
   for (;;) {
     xQueueReceive(sampleQueue, &s, portMAX_DELAY);  // sleep until a sample arrives
 
+    // 1. Commands from the phone (handled here, so only this task changes the state)
+    Command cmd;
+    while (ble.nextCommand(cmd)) handleCommand(cmd);
+
+    // 2. Filter and add to the window
     const float raw[6] = {s.ax, s.ay, s.az, s.gx, s.gy, s.gz};
     float filt[6];
     for (int i = 0; i < 6; i++) filt[i] = bp[i].process(raw[i]);
+    window.add(raw, filt, filt + 3);
 
-    window.add(raw, filt, filt + 3);  // raw accel, filtered accel, filtered gyro
+    if (kSerialRawLog) {
+      Serial.printf("%lu,%lu,%.5f,%.5f,%.5f,%.3f,%.3f,%.3f\n",
+                    (unsigned long)s.n, (unsigned long)(s.t_us / 1000),
+                    raw[0], raw[1], raw[2], raw[3], raw[4], raw[5]);
+    }
 
-    Serial.printf("%lu,%lu,%.5f,%.5f,%.5f,%.3f,%.3f,%.3f\n",
-                  (unsigned long)s.n, (unsigned long)(s.t_us / 1000),
-                  raw[0], raw[1], raw[2], raw[3], raw[4], raw[5]);
-
-    // A new result every 50 samples, once settle time + a full window have passed
+    // 3. Features every 50 samples (0.5 s), once settle time + a full window have passed
     if (s.n >= kFirstResultN && (s.n - kFirstResultN) % kHopSamples == 0) {
       const int64_t t0 = esp_timer_get_time();
       const Features f = window.compute();
       const uint32_t computeUs = esp_timer_get_time() - t0;
       if (computeUs > maxComputeUs) maxComputeUs = computeUs;
+      const unsigned long tMs = (unsigned long)(s.t_us / 1000);
 
-      Serial.printf("F,%lu,%lu,%.4f,%.6f,%.4f,%.5f,%.6g,%d\n",
-                    (unsigned long)s.n, (unsigned long)(s.t_us / 1000),
-                    f.domFreqHz, f.rmsAccG, f.rmsGyroDps, f.bandFraction,
-                    f.peakPower, f.tremor ? 1 : 0);
+      if (kSerialRawLog) {
+        Serial.printf("F,%lu,%lu,%.4f,%.6f,%.4f,%.5f,%.6g,%d\n", (unsigned long)s.n, tMs,
+                      f.domFreqHz, f.rmsAccG, f.rmsGyroDps, f.bandFraction, f.peakPower,
+                      f.tremor ? 1 : 0);
+      }
+
+      if (state == DeviceState::Monitoring) {
+        // R,<seq>,<t_ms>,<freq_hz>,<rms_acc_mg>,<rms_gyro_dps>,<band_pct>,<tremor>,<severity>
+        char msg[64];
+        snprintf(msg, sizeof(msg), "R,%lu,%lu,%.2f,%.1f,%.1f,%d,%d,%d",
+                 (unsigned long)liveSeq++, tMs, f.domFreqHz, f.rmsAccG * 1000.0f,
+                 f.rmsGyroDps, (int)lroundf(f.bandFraction * 100.0f), f.tremor ? 1 : 0,
+                 0);  // severity 0 until calibrated
+        ble.sendLive(msg);
+        if (!kSerialRawLog) Serial.printf("> %s\n", msg);
+      }
     }
 
-    // Timing check on the real sample times (microsecond resolution)
+    // 4. Timing check on the real sample times (microsecond resolution)
     if (prevUs >= 0) {
       const int64_t dt = s.t_us - prevUs;
       if (dt < minDtUs) minDtUs = dt;
@@ -99,13 +160,19 @@ void setup() {
   Serial.begin(kSerialBaud);
   delay(500);
   Serial.println();
-  Serial.println("# TreMoRy step 3c: full algorithm, SIMULATED sensor");
+  Serial.println("# TreMoRy step 4a: BLE monitoring, SIMULATED sensor");
+
+  // INFO message: I,<protocol>,<firmware>,<sensor>,<battery_mv>  (-1 = not measured yet)
+  char info[40];
+  snprintf(info, sizeof(info), "I,%d,%s,%s,%d", kProtocolVersion, kFirmwareVersion,
+           kSensorName, -1);
+  ble.begin(info);
 
   sampleQueue = xQueueCreate(kSampleQueueLength, sizeof(ImuSample));
 
-  // Both on core 1 (core 0 is kept for Bluetooth later). Stack sizes in bytes.
+  // Both on core 1 (Bluetooth runs on core 0). Stack sizes in bytes.
   xTaskCreatePinnedToCore(samplingTask, "sampling", 4096, nullptr, kSamplingPriority, nullptr, 1);
-  xTaskCreatePinnedToCore(processingTask, "processing", 6144, nullptr, kProcessingPriority, nullptr, 1);
+  xTaskCreatePinnedToCore(processingTask, "processing", 8192, nullptr, kProcessingPriority, nullptr, 1);
 }
 
 void loop() {

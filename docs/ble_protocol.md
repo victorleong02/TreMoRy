@@ -13,6 +13,7 @@ Any change here = bump the version number and update both sides.
 | Connections | One phone at a time. Device advertises again after disconnect. |
 | MTU | App requests MTU >= 64 after connecting (firmware sets preferred MTU 247). Messages are at most 60 bytes. |
 | On disconnect | Device stops monitoring or test and returns to IDLE. |
+| Advertising | Name only (`TreMoRy-XXXX`); the 128-bit service UUID does not fit in the 31-byte packet with the name. The app finds the device by the name prefix `TreMoRy-`. |
 
 ## 2. Service and characteristics
 
@@ -73,6 +74,9 @@ A command that is not allowed in the current state gets `E,BUSY`. An unknown com
 ## 6. STATUS: device state (types `S` and `E`)
 
 Sent on every state change, and every 1 s during a test. Readable at any time (returns the latest message).
+
+Errors (`E,...`) are only notified; a READ of STATUS returns the latest `S,...` message, so the
+phone can always find out the current state.
 
 ```
 S,IDLE

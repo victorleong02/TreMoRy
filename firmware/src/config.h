@@ -5,6 +5,15 @@
 // ---- Serial ----
 constexpr uint32_t kSerialBaud = 921600;  // must match monitor_speed and capture_serial.py
 
+// ---- Versions (sent in the BLE INFO message) ----
+constexpr int kProtocolVersion = 1;                // docs/ble_protocol.md
+constexpr const char *kFirmwareVersion = "0.1.0";
+constexpr const char *kSensorName = "SIM";         // becomes MPU6050 / MPU6500 with the real sensor
+
+// ---- Serial output ----
+// false: readable log (state changes, R messages)   true: raw CSV + F lines for capture_serial.py
+constexpr bool kSerialRawLog = false;
+
 // ---- Sampling ----
 constexpr uint32_t kSampleRateHz = 100;
 constexpr TickType_t kSamplePeriodTicks = pdMS_TO_TICKS(1000 / kSampleRateHz);  // 10 ms
