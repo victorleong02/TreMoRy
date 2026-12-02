@@ -5,6 +5,8 @@ import '../data/history_repository.dart';
 import '../models/session_record.dart';
 import '../models/tremor_result.dart';
 import '../utils/format.dart';
+import '../data/csv_share.dart';
+import '../utils/csv_export.dart';
 
 /// One saved monitoring session: summary numbers + whole-session charts.
 class MonitoringDetailScreen extends StatefulWidget {
@@ -20,19 +22,51 @@ class _MonitoringDetailScreenState extends State<MonitoringDetailScreen> {
   late final Future<List<TremorResult>> _future =
       widget.history.loadLiveResults(widget.session.id);
 
-  @override
+    @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Monitoring session')),
-      body: FutureBuilder<List<TremorResult>>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.hasError) return Center(child: Text('Could not load: ${snap.error}'));
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          return _buildContent(context, snap.data!);
-        },
-      ),
+    // FutureBuilder wraps the whole page so the Share button knows when data is loaded
+    return FutureBuilder<List<TremorResult>>(
+      future: _future,
+      builder: (context, snap) {
+        final results = snap.data;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Monitoring session'),
+            actions: [
+              IconButton(
+                tooltip: 'Export CSV',
+                icon: const Icon(Icons.share),
+                onPressed: results == null ? null : () => _export(results),
+              ),
+            ],
+          ),
+          body: snap.hasError
+              ? Center(child: Text('Could not load: ${snap.error}'))
+              : results == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : _buildContent(context, results),
+        );
+      },
     );
+  }
+
+  Future<void> _export(List<TremorResult> results) async {
+    final s = widget.session;
+    try {
+      await shareCsv(
+        fileName: csvFileName(label: s.label, startedAt: s.startedAt, kind: 'monitoring'),
+        content: monitoringCsv(
+          startedAt: s.startedAt,
+          endedAt: s.endedAt,
+          label: s.label,
+          results: results,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
   }
 
   Widget _buildContent(BuildContext context, List<TremorResult> results) {

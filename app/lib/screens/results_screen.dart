@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../data/history_repository.dart';
 import '../models/phase_result.dart';
 import '../utils/format.dart';
+import '../data/csv_share.dart';
+import '../utils/csv_export.dart';
 import '../widgets/save_session_dialog.dart';
 
 /// Test results. If [history] is given (fresh test), a Save button is shown;
@@ -56,6 +58,19 @@ class _ResultsScreenState extends State<ResultsScreen> {
     });
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Test saved to History')));
+  }
+
+    Future<void> _export() async {
+    try {
+      await shareCsv(
+        fileName: csvFileName(label: _label, startedAt: widget.testedAt, kind: 'test'),
+        content: testCsv(testedAt: widget.testedAt, label: _label, phases: widget.phases),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
   }
 
   @override
@@ -130,6 +145,12 @@ class _ResultsScreenState extends State<ResultsScreen> {
             ),
             const SizedBox(height: 8),
           ],
+                    OutlinedButton.icon(
+            onPressed: _export,
+            icon: const Icon(Icons.share),
+            label: const Text('Export CSV'),
+          ),
+          const SizedBox(height: 8),
           const OutlinedButton(
             onPressed: null, // PDF export comes later
             child: Text('Export PDF (coming later)'),
