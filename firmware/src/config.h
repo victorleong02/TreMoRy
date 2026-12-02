@@ -12,7 +12,20 @@ constexpr int kSampleQueueLength = 50;  // 0.5 s of buffering between tasks
 
 // ---- Task priorities (higher number = runs first) ----
 constexpr UBaseType_t kSamplingPriority = 5;    // must never be late
-constexpr UBaseType_t kProcessingPriority = 2;  // filter, (later) FFT, serial output
+constexpr UBaseType_t kProcessingPriority = 2;  // filter, FFT, serial output
+
+// ---- Algorithm: copied from analysis/tremor.py CONFIG, keep identical ----
+constexpr int kWindowSamples = 400;  // WINDOW_S = 4.0 s
+constexpr int kHopSamples = 50;      // HOP_S = 0.5 s -> 2 results per second
+constexpr int kSettleSamples = 100;  // SETTLE_S = 1.0 s (filter start-up)
+constexpr int kNfft = 512;           // NFFT (400 samples zero-padded to 512)
+constexpr float kBandLowHz = 3.0f;   // BAND_LOW_HZ
+constexpr float kBandHighHz = 12.0f; // BAND_HIGH_HZ
+constexpr float kTotalLowHz = 0.5f;  // TOTAL_LOW_HZ
+constexpr float kDetectMinFraction = 0.5f;  // DETECT_MIN_FRACTION (placeholder, TBC)
+constexpr float kDetectMinRmsG = 0.01f;     // DETECT_MIN_RMS_G (placeholder, TBC)
+// First result when sample 499 arrives (settle 100 + window 400 - 1), like tremor.analyse()
+constexpr uint32_t kFirstResultN = kSettleSamples + kWindowSamples - 1;
 
 // ---- Pins (confirmed 2 Dec 2026, see CLAUDE.md section 3) ----
 constexpr int kOledSda = 5;
