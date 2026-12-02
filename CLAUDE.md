@@ -47,8 +47,9 @@ Save this file as `CLAUDE.md` in the project root so it loads every session.
 | Sensor | Plan: GY-521 **MPU-6050** for the prototype. Team also owns a GY-6500 **MPU-6500**. |
 | Sensor 1 | Forearm (anterior), AD0 = GND, address **0x68** |
 | Sensor 2 (optional, add later) | Index finger, AD0 = 3V3, address **0x69**, same I2C bus |
-| I2C pins | **SDA = GPIO21, SCL = GPIO22 (PROVISIONAL)** until the I2C scan confirms which pins the onboard OLED uses |
-| Display | Onboard 0.96 inch OLED (I2C, typically 0x3C). OLED pins unknown until scan. |
+| I2C buses | Two separate buses (the ESP32 has two I2C controllers). **Sensors: SDA = GPIO13, SCL = GPIO14** (`Wire`, 100 kHz). **OLED: SDA = GPIO5, SCL = GPIO4** (`Wire1`, wired inside the board). Separate so OLED redraws (~100 ms) never block 100 Hz sampling. GPIO21/22 are not broken out on this board. |
+| Display | Onboard 0.96 inch OLED (SSD1306) at **0x3C**, SDA GPIO5 / SCL GPIO4 (confirmed by I2C scan, 2 Dec 2026). GPIO16 pulsed LOW then HIGH at start-up as OLED reset (harmless if not needed). |
+| Broken-out pins | Left: SVP(36), 25, 26, S1/CM/S0/CL (flash, never use), 3V, GND, 5V. Right: SVN(39), 16, 5, 4, 0, 2, 14, 12, 13, 15, RX, TX, 3V3, GND, GND, 5V. USB chip: CP210x. |
 | Buzzer | 3-5 V passive buzzer on **GPIO25** via NPN transistor (2N2222 or BC547), 1 kOhm base resistor. Flyback diode only if the buzzer is a coil type, not needed for piezo. Driven with PWM tones. |
 | Power | **3 x AA alkaline** (about 4.5 V fresh, ~3.6 V drained) via SPST switch to the dev board **5V pin**. No buck converter. Onboard regulator gives 3.3 V for the sensors. Brownouts possible late in battery life; use fresh cells for demos. Never connect USB and battery at the same time. Never feed the battery to the 3V3 pin. |
 | Mounting | ESP32 + battery on the upper arm (velcro). Thin flexible wire to the forearm sensor across the elbow, with strain relief and a removable 4-pin connector. Short twisted SDA/SCL pairs, I2C at 100 kHz. |
@@ -58,7 +59,9 @@ Accept WHO_AM_I (reg 0x75) = **0x68 (MPU-6050) or 0x70 (MPU-6500)**, since cheap
 modules are often 6500s and the Adafruit library rejects 0x70. Data registers 0x3B-0x48 are the
 same on both. Low-pass config differs slightly (6500 has ACCEL_CONFIG2 at 0x1D).
 
-**Avoid these GPIOs:** strapping pins 0, 2, 12, 15; flash pins 6-11; 34-39 are input only.
+**Avoid these GPIOs:** strapping pins 0, 2, 12, 15; flash pins 6-11 (S1/CM/S0/CL); 34-39 are input only;
+4, 5, 16 belong to the OLED. Free: 25 (buzzer), 26, 13/14 (sensor I2C). Battery divider: GPIO34 is not
+broken out, use GPIO36 (SVP) or GPIO39 (SVN), TBC.
 
 ## 4. Schematic (KiCad, done except pin confirmation)
 
@@ -66,12 +69,13 @@ Located in `hardware/`. Drawn with the ESP32-WROOM-32 module symbol (stand-in fo
 board) and MPU-6050 chip symbols as stand-ins for the GY-521 modules.
 - Power: BT1 (3xAA) -> SW2 -> +5V (note: to dev board 5V pin), BT1 negative -> GND.
 - U1 VDD = +3V3 (dev board regulator output), feeds U2/U3 VDD and VLOGIC.
-- I2C: labels SDA (IO21) and SCL (IO22) shared by U1, U2, U3. Provisional.
+- I2C: sensor bus labels SDA (IO13) and SCL (IO14) shared by U1, U2, U3. The OLED bus (IO5/IO4) is
+  inside the dev board, not drawn (add a note).
 - U2 (forearm) AD0 -> GND; U3 (finger) AD0 -> +3V3; unused sensor pins no-connect.
 - Buzzer: +5V -> BZ1 -> Q1 collector, Q1 emitter -> GND, IO25 (BUZ_CTRL) -> R1 1k -> Q1 base.
 - PWR_FLAGs on +5V, GND, +3V3. ERC clean apart from ignorable SPICE/footprint warnings.
 - Still to do: confirm D1 direction or delete it (piezo), add a connector symbol for the dev board
-  5V pin, add notes (onboard OLED, pins TBC), update SDA/SCL after the scan, export PDF.
+  5V pin, add notes (onboard OLED, pins TBC), change the SDA/SCL labels to IO13/IO14, export PDF.
 - Claude Code should NOT edit the KiCad files.
 
 ## 5. Firmware plan (PlatformIO, Arduino framework)
@@ -111,7 +115,7 @@ Install CH340 or CP210x driver if no COM port appears. Use a data USB cable.
 3. Port the validated Python algorithm to C++; compare outputs on the same recording.
 4. BLE service (NimBLE), test with nRF Connect before the app.
 5. Test mode state machine with buzzer cues.
-6. OLED display, second sensor, battery voltage reading (optional divider into GPIO34).
+6. OLED display, second sensor, battery voltage reading (optional divider into GPIO36 or GPIO39, TBC).
 
 ## 6. BLE (replaces Wi-Fi/MQTT from the proposal)
 
@@ -202,8 +206,9 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
 
 ## 12. Open items right now
 
-1. Run the I2C scan; record OLED pins and confirm sensor at 0x68 (and WHO_AM_I value).
-2. Finalise SDA/SCL in firmware, schematic and this file.
+1. ~~Run the I2C scan~~ Done 2 Dec 2026: OLED at 0x3C on SDA5/SCL4. Still to confirm: sensor at 0x68
+   and its WHO_AM_I on SDA13/SCL14, after the headers are soldered.
+2. ~~Finalise SDA/SCL~~ Decided: sensors on their own bus, SDA13/SCL14. Update the KiCad labels.
 3. Confirm buzzer type (piezo vs coil) and transistor part number and leg order.
 4. Order any missing parts (sensors, jumper and thin flexible wire, 3xAA holder with switch,
    transistors, velcro).
