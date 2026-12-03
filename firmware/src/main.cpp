@@ -1,7 +1,7 @@
-// TreMoRy firmware - F1/F2: real sensor driver (MPU-6050 / MPU-6500) + detection
-// BLE monitoring as in step 4a. Follows docs/ble_protocol.md version 1.
+// TreMoRy firmware - F5/F7: test mode (posture-hold assessment) + buzzer cues
+// Monitoring and the sensor driver as before. Follows docs/ble_protocol.md version 1.
 // Sensor source is chosen at start-up: real MPU on Wire1, or the simulated signal if
-// kForceSimSensor is true. If no sensor is found, INFO says NONE and START_MON gets E,SENSOR.
+// kForceSimSensor is true. If no sensor is found, INFO says NONE and START_* gets E,SENSOR.
 
 #include <Arduino.h>
 #include <math.h>
@@ -11,8 +11,10 @@
 #include "bandpass.h"
 #include "features.h"
 #include "ble_link.h"
+#include "buzzer.h"
+#include "test_mode.h"
 
-enum class DeviceState { Idle, Monitoring };
+enum class DeviceState { Idle, Monitoring, Test };
 
 static QueueHandle_t sampleQueue;             // sampling task -> processing task
 static SimSensor sim;
@@ -20,6 +22,8 @@ static Mpu mpu;
 static SensorType sensorType = SensorType::None;  // set once in setup(), then read-only
 static FeatureWindow window;                  // ~22 KB, kept out of the task's stack
 static BleLink ble;
+static Buzzer buzzer;
+static TestRun test(ble, buzzer);
 static volatile uint32_t droppedSamples = 0;  // queue was full (processing too slow)
 
 // Only the processing task changes these
@@ -61,32 +65,44 @@ static void samplingTask(void *) {
 // ---- State machine ----
 static void setState(DeviceState newState) {
   state = newState;
-  const char *msg = (newState == DeviceState::Monitoring) ? "S,MON" : "S,IDLE";
-  ble.setStatus(msg);
-  Serial.printf("# state -> %s\n", msg);
+  if (newState == DeviceState::Monitoring) {
+    ble.setStatus("S,MON");
+    Serial.println("# state -> S,MON");
+  } else if (newState == DeviceState::Idle) {
+    ble.setStatus("S,IDLE");
+    Serial.println("# state -> S,IDLE");
+  }
+  // Test: TestRun sends the S,TEST,<step>,<seconds> messages itself
 }
 
-static void handleCommand(Command cmd) {
+static void goIdle() {
+  test.abort();
+  setState(DeviceState::Idle);
+}
+
+static void handleCommand(Command cmd, uint32_t n) {
   switch (cmd) {
     case Command::StartMon:
+    case Command::StartTest:
       if (state != DeviceState::Idle) {
         ble.sendError("BUSY");    // protocol: only allowed in IDLE
       } else if (!sensorOk) {
         ble.sendError("SENSOR");  // no sensor, or it was lost
-      } else {
+      } else if (cmd == Command::StartMon) {
         liveSeq = 0;
         setState(DeviceState::Monitoring);
+      } else {
+        liveSeq = 0;
+        setState(DeviceState::Test);
+        test.start(n);
       }
-      break;
-    case Command::StartTest:
-      ble.sendError("UNKNOWN_CMD");  // TEMPORARY: test mode is added in step 5
       break;
     case Command::Stop:
     case Command::Disconnected:
-      setState(DeviceState::Idle);
+      goIdle();
       break;
     case Command::Beep:
-      Serial.println("# BEEP (buzzer not wired yet)");
+      buzzer.play(BeepPattern::Short);
       break;
     case Command::Unknown:
       ble.sendError("UNKNOWN_CMD");
@@ -94,7 +110,7 @@ static void handleCommand(Command cmd) {
   }
 }
 
-// ---- Processing task: commands, filter, window, features, BLE + serial output ----
+// ---- Processing task: commands, filter, window, features, test, BLE + serial output ----
 static void processingTask(void *) {
   BandPass bp[6];  // one filter per axis (ax, ay, az, gx, gy, gz)
 
@@ -118,7 +134,7 @@ static void processingTask(void *) {
 
     // 1. Commands from the phone (handled here, so only this task changes the state)
     Command cmd;
-    while (ble.nextCommand(cmd)) handleCommand(cmd);
+    while (ble.nextCommand(cmd)) handleCommand(cmd, s.n);
 
     // 2. Sensor health: a failed read reuses the last good values (keeps the filters smooth)
     if (s.ok) {
@@ -132,7 +148,7 @@ static void processingTask(void *) {
         Serial.println("# sensor stopped answering - check the cable, then reset the device");
         if (state != DeviceState::Idle) {
           ble.sendError("SENSOR");
-          setState(DeviceState::Idle);
+          goIdle();
         }
       }
     }
@@ -148,7 +164,23 @@ static void processingTask(void *) {
                     lastRaw[0], lastRaw[1], lastRaw[2], lastRaw[3], lastRaw[4], lastRaw[5]);
     }
 
-    // 4. Features every 50 samples (0.5 s), once settle time + a full window have passed
+    // 4. Buzzer pattern timing (10 ms steps)
+    buzzer.update();
+
+    // 5. Test sequence: once per second it counts down / changes step / sends H results.
+    //    Runs BEFORE the features below, so a window that crosses a step change never
+    //    counts toward the new step.
+    if (state == DeviceState::Test) {
+      const TestEvent ev = test.tick(s.n);
+      if (ev == TestEvent::Finished) {
+        setState(DeviceState::Idle);
+      } else if (ev == TestEvent::PostureTimeout) {
+        ble.sendError("POSTURE_TIMEOUT");
+        setState(DeviceState::Idle);
+      }
+    }
+
+    // 6. Features every 50 samples (0.5 s), once settle time + a full window have passed
     if (s.n >= kFirstResultN && (s.n - kFirstResultN) % kHopSamples == 0) {
       const int64_t t0 = esp_timer_get_time();
       const Features f = window.compute();
@@ -162,7 +194,9 @@ static void processingTask(void *) {
                       f.tremor ? 1 : 0);
       }
 
-      if (state == DeviceState::Monitoring) {
+      if (state == DeviceState::Test) test.addFeatures(f, s.n);
+
+      if (state == DeviceState::Monitoring || state == DeviceState::Test) {
         // R,<seq>,<t_ms>,<freq_hz>,<rms_acc_mg>,<rms_gyro_dps>,<band_pct>,<tremor>,<severity>
         char msg[64];
         snprintf(msg, sizeof(msg), "R,%lu,%lu,%.2f,%.1f,%.1f,%d,%d,%d",
@@ -170,11 +204,11 @@ static void processingTask(void *) {
                  f.rmsGyroDps, (int)lroundf(f.bandFraction * 100.0f), f.tremor ? 1 : 0,
                  0);  // severity 0 until calibrated
         ble.sendLive(msg);
-        if (!kSerialRawLog) Serial.printf("> %s\n", msg);
+        if (!kSerialRawLog && state == DeviceState::Monitoring) Serial.printf("> %s\n", msg);
       }
     }
 
-    // 5. Timing check on the real sample times (microsecond resolution)
+    // 7. Timing check on the real sample times (microsecond resolution)
     if (prevUs >= 0) {
       const int64_t dt = s.t_us - prevUs;
       if (dt < minDtUs) minDtUs = dt;
@@ -205,7 +239,7 @@ static void detectSensor() {
   }
   sensorType = mpu.begin(kSensorAddress);
   if (sensorType == SensorType::None) {
-    Serial.println("# sensor: NONE - START_MON will answer E,SENSOR");
+    Serial.println("# sensor: NONE - START_MON / START_TEST will answer E,SENSOR");
     return;
   }
   Serial.printf("# sensor: %s at 0x%02X (WHO_AM_I 0x%02X), +/-4 g, +/-500 dps, DLPF ~44 Hz\n",
@@ -223,8 +257,9 @@ void setup() {
   Serial.begin(kSerialBaud);
   delay(500);
   Serial.println();
-  Serial.printf("# TreMoRy firmware %s: BLE monitoring, real sensor driver\n", kFirmwareVersion);
+  Serial.printf("# TreMoRy firmware %s: monitoring + test mode\n", kFirmwareVersion);
 
+  buzzer.begin(kBuzzerPin);  // LOW = quiet, before anything else can beep
   detectSensor();
   sensorOk = (sensorType != SensorType::None);
 

@@ -63,6 +63,12 @@ class BleLink : public NimBLEServerCallbacks, public NimBLECharacteristicCallbac
   // LIVE: one "R,..." message
   void sendLive(const char *msg) { notifyText(live_, msg); }
 
+    // TEST_RESULT: one "H,..." message. Also stored, so a phone can READ the latest result.
+  void sendTestResult(const char *msg) {
+    setText(testResult_, msg);
+    testResult_->notify();
+  }
+
   // STATUS: a new state ("S,..."). Also stored, so a phone that READS status gets it.
   void setStatus(const char *msg) {
     setText(status_, msg);
