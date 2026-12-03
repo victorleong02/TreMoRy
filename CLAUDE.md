@@ -43,15 +43,15 @@ Save this file as `CLAUDE.md` in the project root so it loads every session.
 
 | Item | Decision |
 |---|---|
-| MCU | Generic "ESP32 ESP-WROOM-32 with 0.96 inch OLED" dev board (Wemos/Lolin32-style clone). Built-in OLED, Micro-USB. |
-| Sensor | Plan: GY-521 **MPU-6050** for the prototype. Team also owns a GY-6500 **MPU-6500**. |
+| MCU | **30-pin ESP32 DevKit** (ESP-32 module, USB-C, CP2102 USB-serial, headers soldered). Replaced the Lolin32-OLED clone on 3 Dec 2026. |
+| Sensor | GY-521 **MPU-6050** (WHO_AM_I 0x68 confirmed 3 Dec 2026). Team also owns a GY-6500 **MPU-6500** (driver accepts both). |
 | Sensor 1 | Forearm (anterior), AD0 = GND, address **0x68** |
 | Sensor 2 (optional, add later) | Index finger, AD0 = 3V3, address **0x69**, same I2C bus |
-| I2C buses | Two separate buses (the ESP32 has two I2C controllers). **Sensors: SDA = GPIO13, SCL = GPIO14** (`Wire1`, 100 kHz). **OLED: SDA = GPIO5, SCL = GPIO4** (`Wire`, used by U8g2; its Wire1 mode is an empty stub on ESP32). Separate so OLED redraws (36.5 ms per full frame at 400 kHz, measured) never block 100 Hz sampling. GPIO21/22 are not broken out on this board. |
-| Display | Onboard 0.96 inch OLED (SSD1306) at **0x3C**, SDA GPIO5 / SCL GPIO4 (confirmed by I2C scan, 2 Dec 2026). GPIO16 pulsed LOW then HIGH at start-up as OLED reset (harmless if not needed). |
-| Broken-out pins | Left: SVP(36, ADC1), 25, 26, SD1(8)/CMD(11)/SD0(7)/CLK(6) (flash, never use), 3V3, GND, 5V. Right: SVN(39, ADC1), 16, 5, 4, 0, 2, 14, 12, 13, 15, RX(3), TX(1), 3V3, GND, GND, Vin(5V, check it is the same net as the left 5V). USB chip: CP210x. |
+| I2C buses | Two separate buses (the ESP32 has two I2C controllers). **Sensors: SDA = GPIO13, SCL = GPIO14** (`Wire1`, 100 kHz). **OLED: SDA = GPIO21, SCL = GPIO22** (`Wire`, 400 kHz). Separate so OLED redraws (36.2 ms per full frame, measured) never block 100 Hz sampling. |
+| Display | External **1.3 inch 128x64 OLED** module (M130-12864-4V; pins VCC, GND, SCL, SDA; no reset pin), controller **SH1106** (U8g2 `U8G2_SH1106_128X64_NONAME_F_HW_I2C`), address **0x3C**, powered from 3V3. Confirmed by I2C scan 3 Dec 2026. |
+| Broken-out pins | Left (top to bottom): EN, VP(36), VN(39), D34, D35, D32, D33, D25, D26, D27, D14, D12, D13, GND, VIN. Right: D23, D22, TX0(1), RX0(3), D21, D19, D18, D5, TX2(17), RX2(16), D4, D2, D15, GND, 3V3. Flash pins are not broken out. |
 | Buzzer | **TMB12A05** active magnetic buzzer (5 V, ~2.4 kHz, ~30 mA, 12 mm) on **GPIO25** via NPN transistor (2N2222A or BC547), 1 kOhm base resistor, 10 kOhm base pull-down. Active = built-in oscillator: firmware switches it on/off (no PWM tones). Coil type, so keep flyback diode D1. |
-| Power | **4 x AA alkaline** via SPST switch and series diode **D2 (1N4001)** to the dev board **5V pin**: ~5.6 V fresh, ~4.4 V when cells reach 1.3 V. Changed from 3 x AA (3 Dec 2026): the board's regulator is an AMS1117-3.3 ("1117 33" on the back), which needs ~4.4 V in; 3 x AA (3.6-4.5 V) would brown out early. D2 drops ~0.7 V so fresh cells stay below ~5.7 V, and also blocks reverse polarity and USB back-feeding. Never connect USB and battery at the same time. Never feed the battery to the 3V3 pin. |
+| Power | **4 x AA alkaline** via SPST switch and series diode **D2 (1N4001)** to the DevKit **VIN pin**: ~5.6 V fresh, ~4.4 V when cells reach 1.3 V. Changed from 3 x AA (3 Dec 2026): the board's regulator is assumed to be an AMS1117-3.3 (marking on the DevKit TBC), which needs ~4.4 V in; 3 x AA (3.6-4.5 V) would brown out early. D2 drops ~0.7 V so fresh cells stay below ~5.7 V, and also blocks reverse polarity and USB back-feeding. Never connect USB and battery at the same time. Never feed the battery to the 3V3 pin. |
 | Mounting | ESP32 + battery on the upper arm (velcro). Thin flexible wire to the forearm sensor across the elbow, with strain relief and a removable 4-pin connector. Short twisted SDA/SCL pairs, I2C at 100 kHz. |
 
 **Sensor driver rule:** use **register-level `Wire1` reads** (sensor bus), not the Adafruit MPU6050 library.
@@ -59,25 +59,26 @@ Accept WHO_AM_I (reg 0x75) = **0x68 (MPU-6050) or 0x70 (MPU-6500)**, since cheap
 modules are often 6500s and the Adafruit library rejects 0x70. Data registers 0x3B-0x48 are the
 same on both. Low-pass config differs slightly (6500 has ACCEL_CONFIG2 at 0x1D).
 
-**Avoid these GPIOs:** strapping pins 0, 2, 12, 15; flash pins 6-11 (S1/CM/S0/CL); 34-39 are input only;
-4, 5, 16 belong to the OLED. Free: 25 (buzzer), 26, 13/14 (sensor I2C). Battery divider: GPIO34 is not
-broken out, use GPIO36 (SVP) or GPIO39 (SVN), TBC.
+**Avoid these GPIOs:** strapping pins 0, 2, 5, 12, 15 (GPIO2 also drives the onboard LED); 1/3 are the
+USB serial (TX0/RX0); 34-39 are input only. Used: 13/14 (sensor I2C), 21/22 (OLED I2C), 25 (buzzer).
+Free: 4, 16, 17, 18, 19, 23, 26, 27, 32, 33. Battery divider: an ADC1 pin (GPIO34, 35, 36 or 39), TBC;
+not ADC2 pins (unreliable while the radio is on).
 
-## 4. Schematic (KiCad, done except pin confirmation)
+## 4. Schematic (KiCad, rev 3, 3 Dec 2026)
 
-Located in `hardware/`. Drawn with the ESP32-WROOM-32 module symbol (stand-in for the dev
-board) and MPU-6050 chip symbols as stand-ins for the GY-521 modules.
-- Power: BT1 (4xAA) -> SW2 -> +5V (note: to dev board 5V pin), BT1 negative -> GND.
-- U1 VDD = +3V3 (dev board regulator output), feeds U2/U3 VDD and VLOGIC.
-- I2C: sensor bus labels SDA (IO13) and SCL (IO14) shared by U1, U2, U3. The OLED bus (IO5/IO4) is
-  inside the dev board, not drawn (add a note).
-- U2 (forearm) AD0 -> GND; U3 (finger) AD0 -> +3V3; unused sensor pins no-connect.
-- Buzzer: +5V -> BZ1 -> Q1 collector, Q1 emitter -> GND, IO25 (BUZ_CTRL) -> R1 1k -> Q1 base.
-- Power: BT1 (4xAA alkaline) -> SW2 -> D2 (1N4001, cathode to +5V) -> +5V (dev board 5V pin).
-- Buzzer: TMB12A05 with D1 (1N4148) across it; Q1 2N2222A, R1 1k, R2 10k base pull-down.
-- PWR_FLAGs on +5V, GND, +3V3. ERC: 0 errors, 0 warnings (3 Dec 2026). PDF in docs/tremory.pdf.
-- Optional later: J1 connector for the forearm cable; battery divider into IO36/IO39.
-- 5V pin, add notes (onboard OLED on IO5/IO4 inside the dev board), change the SDA/SCL labels to IO13/IO14, export PDF.
+Located in `hardware/`: `tremory.kicad_sch`, plus the project symbol library
+`esp32_30pin_revised.kicad_sym` (listed in `sym-lib-table`). PDF: `docs/tremory_rev3.pdf`.
+- U1 = 30-pin ESP32 DevKit symbol (downloaded; pin types fixed: VIN power input, 3.3v power output,
+  GND power input).
+- U2 (forearm) / U3 (finger) = MPU-6050 chip symbols standing in for GY-521 modules.
+  U2 AD0 -> GND (0x68), U3 AD0 -> +3V3 (0x69); unused sensor pins no-connect.
+- Sensor bus: labels SDA (GPIO13) and SCL (GPIO14). OLED bus: OLED_SDA (GPIO21), OLED_SCL (GPIO22).
+- J2 = 1.3 inch OLED module header: 1 VCC (+3V3), 2 GND, 3 SCL, 4 SDA.
+- Power: BT1 (4xAA alkaline) -> SW2 -> D2 (1N4001, cathode to +5V) -> +5V = U1 VIN.
+- Buzzer: +5V -> BZ1 (TMB12A05, D1 1N4148 across it) -> Q1 2N2222A collector, emitter -> GND;
+  GPIO25 (BUZ_CTRL) -> R1 1k -> base; R2 10k base pull-down.
+- PWR_FLAGs on +5V and GND only (+3V3 is driven by U1's 3.3v pin). ERC: 0 errors (3 Dec 2026).
+- Optional later: J1 connector for the forearm cable; battery divider into an ADC1 pin.
 - Claude Code should NOT edit the KiCad files.
 
 ## 5. Firmware plan (PlatformIO, Arduino framework)
@@ -117,26 +118,29 @@ Install CH340 or CP210x driver if no COM port appears. Use a data USB cable.
   (MPU-6050/6500 via mpu.h on Wire1; SimSensor only if kForceSimSensor = true), sends `ImuSample` (n, t_us, accel g, gyro dps) to a queue.
 - `processingTask` (priority 2, core 1): handles BLE commands (the only task that changes the
   device state), band-pass (`bandpass.h`), 400-sample ring buffer + features every 50 samples
-  from n = 499 (`features.h`), sends `R` messages while monitoring.
+  from n = 499 (`features.h`), runs the test sequence (`test_mode.h`) and buzzer patterns
+  (`buzzer.h`), sends `R` messages while monitoring or testing.
 - NimBLE runs on core 0 (`ble_link.h`); BLE callbacks only post commands to a queue.
 - Settings in `config.h`, copied from `analysis/tremor.py` CONFIG (keep identical).
 - Serial at 921600 baud. `kSerialRawLog = true` prints raw CSV + `F` lines for
   `capture_serial.py` / `compare_features.py`; `false` prints a readable log.
 
 **Firmware steps, in order:**
-1. ~~"TreMoRy is alive" serial test + I2C scanner~~ Done 2 Dec 2026: OLED found at 0x3C on SDA5/SCL4
-   (GPIO16 pulsed as OLED reset). OLED hello with U8g2 also works (36.5 ms per full frame at 400 kHz).
-   Sensor 0x68 + WHO_AM_I still to confirm on SDA13/SCL14 after soldering.
-2. WHO_AM_I read + raw accel/gyro logging at 100 Hz to serial as CSV
-   (`t_ms,ax,ay,az,gx,gy,gz` in g and dps). Check timestamps are evenly spaced.
+1. ~~"TreMoRy is alive" serial test + I2C scanner~~ Done 2 Dec 2026 (Lolin board), repeated 3 Dec 2026
+   on the DevKit: OLED 0x3C on SDA21/SCL22 (SH1106, 36.2 ms per frame), MPU-6050 0x68 with
+   WHO_AM_I 0x68 on SDA13/SCL14.
+2. ~~Real sensor at 100 Hz~~ Done 3 Dec 2026 (F1/F2, `mpu.h`): 0 dropped samples, 0 bad reads, period
+   9.97-10.03 ms. At rest |a| = 1.088 g (Z offset ~+80 mg) and gyro X ~-11 dps: normal MPU-6050 offsets,
+   removed by the band-pass. Still to do: CSV recordings with capture_serial.py (F3).
 3. ~~Port the validated Python algorithm to C++~~ Done 2 Dec 2026 (simulated sensor): band-pass
    matches SciPy within 8 µg; all 129 windows give identical frequency and tremor flag vs
    tremor.analyse(); features take 6.0 ms per 0.5 s window. Scripts: capture_serial.py,
    compare_filter.py, compare_features.py.
-4. ~~BLE service (NimBLE)~~ Done 2 Dec 2026 for monitoring (simulated sensor), tested with nRF
-   Connect on iOS: START_MON/STOP/errors/disconnect all correct. BLE notifications add up to
-   0.7 ms sampling jitter (no lost samples). START_TEST answers E,UNKNOWN_CMD until step 5.
-5. Test mode state machine with buzzer cues.
+4. ~~BLE service (NimBLE)~~ Done 2 Dec 2026, tested with nRF Connect on iOS: START_MON/STOP/errors/
+   disconnect all correct. BLE notifications add up to 0.7 ms sampling jitter (no lost samples).
+5. ~~Test mode state machine with buzzer cues~~ Done 3 Dec 2026 (F4 software/F5/F7, simulated signal):
+   REST -> GOTO_FLEX -> HOLD_FLEX -> GOTO_EXT -> HOLD_EXT -> DONE, H results from windows fully inside
+   each analysed part. Posture check is a stub until F6 (tilt thresholds + clinic answer).
 6. OLED display, second sensor, battery voltage reading (optional divider into GPIO36 or GPIO39, TBC).
 
 ## 6. BLE (replaces Wi-Fi/MQTT from the proposal)
@@ -227,7 +231,8 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
 - BLE instead of Wi-Fi/MQTT and web dashboard.
 - 4 x AA alkaline + series diode instead of LiPo + TP4056 (safer, no protection circuit needed).
 - 3 x AA was planned first but rejected: the board's AMS1117 regulator needs ~4.4 V input.
-- ESP32 board with built-in 0.96 inch OLED instead of a separate 1.3/2.42 inch OLED.
+- 30-pin ESP32 DevKit + separate 1.3 inch OLED (as in the proposal). A Lolin32 board with a built-in
+  0.96 inch OLED was used on 2-3 Dec 2026 and then replaced (reason: bigger screen, ESP not connected to display gives more control + complexity).
 - Test protocol: rest baseline + flexion + extension holds, buzzer cues.
 - NPN transistor buzzer driver added.
 - Sensor may be MPU-6500 if used instead of MPU-6050 (pin/register compatible, lower noise).
@@ -236,9 +241,8 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
 
 ## 12. Open items right now
 
-1. ~~Run the I2C scan~~ Done 2 Dec 2026: OLED at 0x3C on SDA5/SCL4. Still to confirm: sensor at 0x68
-   and its WHO_AM_I on SDA13/SCL14, after the headers are soldered.
-2. ~~Finalise SDA/SCL~~ Decided: sensors on their own bus, SDA13/SCL14. Update the KiCad labels.
+1. ~~Run the I2C scan~~ Done: OLED 0x3C (SDA21/SCL22) and MPU-6050 0x68, WHO_AM_I 0x68 (SDA13/SCL14), 3 Dec 2026.
+2. ~~Finalise SDA/SCL~~ Done: sensors SDA13/SCL14, OLED SDA21/SCL22, schematic rev 3.
 3. ~~Confirm buzzer type~~ Decided: TMB12A05 (active, magnetic, 5 V). Still to confirm:
    transistor part number (2N2222A or BC547) and its leg order.
 4. Order any missing parts (~~sensors, jumper and thin flexible wire~~, ~~4xAA holder with switch~~,
@@ -254,6 +258,9 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
    demo phone. Firmware BLE can be tested with nRF Connect on iOS.
 9. BLE notify causes up to 0.7 ms sampling jitter. Acceptable for now; if real-sensor results
    suffer, switch to the MPU's own 100 Hz clock + FIFO.
+10. Read the DevKit's regulator marking (expect AMS1117-3.3) before running on 4xAA; measure VIN with USB only.
+11. Known limitation: if the sensor loses power briefly it restarts asleep and reads a flat signal
+    ("no tremor") until the device is reset. Frozen-data detection was considered and not added.
 
 ## 13. How to work with me (rules for Claude Code)
 

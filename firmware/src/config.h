@@ -36,9 +36,10 @@ constexpr float kDetectMinRmsG = 0.01f;     // DETECT_MIN_RMS_G (placeholder, TB
 constexpr uint32_t kFirstResultN = kSettleSamples + kWindowSamples - 1;
 
 // ---- Pins (confirmed 2 Dec 2026, see CLAUDE.md section 3) ----
-constexpr int kOledSda = 5;
-constexpr int kOledScl = 4;
-constexpr int kOledReset = 16;
+// ---- Pins (30-pin DevKit + 1.3" OLED, 3 Dec 2026, see CLAUDE.md section 3) ----
+constexpr int kOledSda = 21;    // OLED bus, Wire (external 1.3" module)
+constexpr int kOledScl = 22;
+constexpr int kOledReset = -1;  // 4-pin module has no reset pin (U8X8_PIN_NONE)
 constexpr int kSensorSda = 13;  // sensor bus, Wire1
 constexpr int kSensorScl = 14;
 constexpr int kBuzzerPin = 25;
