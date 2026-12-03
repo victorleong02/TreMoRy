@@ -199,6 +199,10 @@ Tools: numpy, scipy, pandas, matplotlib (or Jupyter).
 - Validation: known-frequency source (vibration motor or speaker platform at 3-12 Hz),
   comparison with a phone IMU app, volunteers mimicking tremor to a metronome.
   Report frequency error and repeatability.
+- A2 (3 Dec 2026, calibrate_detection.py): detection = band fraction >= 0.4 AND RMS >= 15 mg AND
+  peak concentration >= 0.7 (peak bin +/- 2 bins / band power). On the F3 recordings: shake 93.5 %
+  detected, 0 % false alarms (was 81 % physiological, 44 % jerky wave). Margin 0.71 vs 0.65: recheck
+  with volunteers at 4-8 Hz. Firmware still uses the old rule until the C++ port.
 
 ## 9. Project folder layout
 

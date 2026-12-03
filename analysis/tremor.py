@@ -20,9 +20,11 @@ NFFT = 512             # FFT size; 400 samples are zero-padded to 512
 TOTAL_LOW_HZ = 0.5     # 'total power' ignores below this (offset/drift leakage)
 SETTLE_S = 1.0         # skip the band-pass filter's start-up transient
 
-# Detection thresholds: PLACEHOLDERS, to be calibrated with volunteers (TBC)
-DETECT_MIN_FRACTION = 0.5    # at least half the movement energy is in 3-12 Hz
-DETECT_MIN_RMS_G = 0.01      # and the shaking is bigger than sensor noise
+# Detection rule (A2, 3 Dec 2026, from the F3 recordings; TBC with volunteer recordings)
+DETECT_MIN_FRACTION = 0.4        # at least 40 % of the movement energy is in 3-12 Hz
+DETECT_MIN_RMS_G = 0.015         # above sensor noise, table bumps (7 mg), physiological tremor (14 mg)
+DETECT_MIN_CONCENTRATION = 0.7   # one narrow peak holds >= 70 % of the band power (rhythmic)
+PEAK_HALF_WIDTH_BINS = 2         # "narrow peak" = peak bin +/- 2 bins (+/- 0.39 Hz)
 # ================================================================
 
 ACC_COLS = ["ax", "ay", "az"]
@@ -96,9 +98,17 @@ def window_features(acc_raw_win, acc_bp_win, gyro_bp_win) -> dict:
     band_power = power[band].sum()
     total_power = power[total].sum()
 
-    k = np.argmax(power[band])
-    dom_freq = freqs[band][k]
-    peak_power = power[band][k]
+    band_idx = np.flatnonzero(band)          # FFT bin numbers inside 3-12 Hz
+    k = band_idx[np.argmax(power[band])]     # bin of the strongest peak
+    dom_freq = freqs[k]
+    peak_power = power[k]
+
+    # Peak concentration: share of the band power in the peak bin +/- PEAK_HALF_WIDTH_BINS.
+    # Rhythmic tremor = one narrow peak (high); jerky movement, physiological tremor and
+    # noise spread over many peaks (low). Kept inside the band at the edges.
+    lo = max(k - PEAK_HALF_WIDTH_BINS, band_idx[0])
+    hi = min(k + PEAK_HALF_WIDTH_BINS, band_idx[-1])
+    peak_conc = power[lo:hi + 1].sum() / band_power if band_power > 0 else 0.0
 
     # RMS of the band-passed signal, combined over the 3 axes (vector magnitude)
     rms_acc = np.sqrt(np.mean(np.sum(acc_bp_win ** 2, axis=1)))
@@ -110,7 +120,15 @@ def window_features(acc_raw_win, acc_bp_win, gyro_bp_win) -> dict:
         "rms_gyro_dps": float(rms_gyro),
         "band_fraction": float(band_power / total_power) if total_power > 0 else 0.0,
         "peak_power": float(peak_power),   # arbitrary units, only for comparing
+        "peak_concentration": float(peak_conc),
     }
+
+
+def is_tremor(f: dict) -> bool:
+    """Detection rule: all three conditions must hold."""
+    return bool(f["band_fraction"] >= DETECT_MIN_FRACTION
+                and f["rms_acc_g"] >= DETECT_MIN_RMS_G
+                and f["peak_concentration"] >= DETECT_MIN_CONCENTRATION)
 
 
 def analyse(df: pd.DataFrame) -> pd.DataFrame:
@@ -132,12 +150,11 @@ def analyse(df: pd.DataFrame) -> pd.DataFrame:
         end = start + win
         f = window_features(acc[start:end], acc_bp[start:end], gyro_bp[start:end])
         f["t_end_s"] = float(t_s[end - 1])     # result is available at window end
-        f["tremor"] = bool(f["band_fraction"] >= DETECT_MIN_FRACTION
-                           and f["rms_acc_g"] >= DETECT_MIN_RMS_G)
+        f["tremor"] = is_tremor(f)
         rows.append(f)
 
     cols = ["t_end_s", "dom_freq_hz", "rms_acc_g", "rms_gyro_dps",
-            "band_fraction", "peak_power", "tremor"]
+            "band_fraction", "peak_power", "peak_concentration", "tremor"]
     return pd.DataFrame(rows)[cols]
 
 
