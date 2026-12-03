@@ -4749,7 +4749,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "2N2222A"
+		(property "Value" "2N2222"
 			(at 179.07 52.0699 0)
 			(show_name no)
 			(do_not_autoplace no)

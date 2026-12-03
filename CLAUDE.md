@@ -50,7 +50,7 @@ Save this file as `CLAUDE.md` in the project root so it loads every session.
 | I2C buses | Two separate buses (the ESP32 has two I2C controllers). **Sensors: SDA = GPIO13, SCL = GPIO14** (`Wire1`, 100 kHz). **OLED: SDA = GPIO21, SCL = GPIO22** (`Wire`, 400 kHz). Separate so OLED redraws (36.2 ms per full frame, measured) never block 100 Hz sampling. |
 | Display | External **1.3 inch 128x64 OLED** module (M130-12864-4V; pins VCC, GND, SCL, SDA; no reset pin), controller **SH1106** (U8g2 `U8G2_SH1106_128X64_NONAME_F_HW_I2C`), address **0x3C**, powered from 3V3. Confirmed by I2C scan 3 Dec 2026. |
 | Broken-out pins | Left (top to bottom): EN, VP(36), VN(39), D34, D35, D32, D33, D25, D26, D27, D14, D12, D13, GND, VIN. Right: D23, D22, TX0(1), RX0(3), D21, D19, D18, D5, TX2(17), RX2(16), D4, D2, D15, GND, 3V3. Flash pins are not broken out. |
-| Buzzer | **TMB12A05** active magnetic buzzer (5 V, ~2.4 kHz, ~30 mA, 12 mm) on **GPIO25** via NPN transistor (2N2222A or BC547), 1 kOhm base resistor, 10 kOhm base pull-down. Active = built-in oscillator: firmware switches it on/off (no PWM tones). Coil type, so keep flyback diode D1. |
+| Buzzer | **TMB12A05** active magnetic buzzer (5 V, ~2.4 kHz, ~30 mA, 12 mm) on **GPIO25** via NPN transistor (2N2222), 1 kOhm base resistor, 10 kOhm base pull-down. Active = built-in oscillator: firmware switches it on/off (no PWM tones). Coil type, so keep flyback diode D1. |
 | Power | **4 x AA alkaline** via SPST switch and series diode **D2 (1N4001)** to the DevKit **VIN pin**: ~5.6 V fresh, ~4.4 V when cells reach 1.3 V. Changed from 3 x AA (3 Dec 2026): the board's regulator is assumed to be an AMS1117-3.3 (marking on the DevKit TBC), which needs ~4.4 V in; 3 x AA (3.6-4.5 V) would brown out early. D2 drops ~0.7 V so fresh cells stay below ~5.7 V, and also blocks reverse polarity and USB back-feeding. Never connect USB and battery at the same time. Never feed the battery to the 3V3 pin. |
 | Mounting | ESP32 + battery on the upper arm (velcro). Thin flexible wire to the forearm sensor across the elbow, with strain relief and a removable 4-pin connector. Short twisted SDA/SCL pairs, I2C at 100 kHz. |
 
@@ -75,7 +75,7 @@ Located in `hardware/`: `tremory.kicad_sch`, plus the project symbol library
 - Sensor bus: labels SDA (GPIO13) and SCL (GPIO14). OLED bus: OLED_SDA (GPIO21), OLED_SCL (GPIO22).
 - J2 = 1.3 inch OLED module header: 1 VCC (+3V3), 2 GND, 3 SCL, 4 SDA.
 - Power: BT1 (4xAA alkaline) -> SW2 -> D2 (1N4001, cathode to +5V) -> +5V = U1 VIN.
-- Buzzer: +5V -> BZ1 (TMB12A05, D1 1N4148 across it) -> Q1 2N2222A collector, emitter -> GND;
+- Buzzer: +5V -> BZ1 (TMB12A05, D1 1N4148 across it) -> Q1 2N2222 collector, emitter -> GND;
   GPIO25 (BUZ_CTRL) -> R1 1k -> base; R2 10k base pull-down.
 - PWR_FLAGs on +5V and GND only (+3V3 is driven by U1's 3.3v pin). ERC: 0 errors (3 Dec 2026).
 - Optional later: J1 connector for the forearm cable; battery divider into an ADC1 pin.
@@ -121,6 +121,8 @@ Install CH340 or CP210x driver if no COM port appears. Use a data USB cable.
   from n = 499 (`features.h`), runs the test sequence (`test_mode.h`) and buzzer patterns
   (`buzzer.h`), sends `R` messages while monitoring or testing.
 - NimBLE runs on core 0 (`ble_link.h`); BLE callbacks only post commands to a queue.
+- `displayTask` (priority 1, core 1, `display.h`): redraws the OLED at 2 Hz from a mailbox the
+  processing task fills each sample (spinlock). Frame ~37 ms, never blocks sampling.
 - Settings in `config.h`, copied from `analysis/tremor.py` CONFIG (keep identical).
 - Serial at 921600 baud. `kSerialRawLog = true` prints raw CSV + `F` lines for
   `capture_serial.py` / `compare_features.py`; `false` prints a readable log.
@@ -138,13 +140,17 @@ Install CH340 or CP210x driver if no COM port appears. Use a data USB cable.
 3. ~~Port the validated Python algorithm to C++~~ Done 2 Dec 2026 (simulated sensor): band-pass
    matches SciPy within 8 µg; all 129 windows give identical frequency and tremor flag vs
    tremor.analyse(); features take 6.0 ms per 0.5 s window. Scripts: capture_serial.py,
-   compare_filter.py, compare_features.py.
+   compare_filter.py, compare_features.py. A2 rule ported 3 Dec 2026 (v0.4.0).
 4. ~~BLE service (NimBLE)~~ Done 2 Dec 2026, tested with nRF Connect on iOS: START_MON/STOP/errors/
    disconnect all correct. BLE notifications add up to 0.7 ms sampling jitter (no lost samples).
 5. ~~Test mode state machine with buzzer cues~~ Done 3 Dec 2026 (F4 software/F5/F7, simulated signal):
    REST -> GOTO_FLEX -> HOLD_FLEX -> GOTO_EXT -> HOLD_EXT -> DONE, H results from windows fully inside
    each analysed part. Posture check is a stub until F6 (tilt thresholds + clinic answer).
-6. OLED display, second sensor, battery voltage reading (optional divider into GPIO36 or GPIO39, TBC).
+   F4 hardware done 3 Dec 2026: buzzer driver wired, full test sequence heard on USB power.
+6. ~~OLED display~~ Done 4 Dec 2026 (F10, v0.5.0): start-up, IDLE/MON live values (freq or --,
+   RMS mg, TREMOR badge, phone state / timer), TEST step + countdown, messages, sensor error.
+   Live values also in IDLE, so it works without a phone (demo backup). Still to do: second
+   sensor, battery voltage reading (optional divider into GPIO36 or GPIO39, TBC).
 
 ## 6. BLE (replaces Wi-Fi/MQTT from the proposal)
 
@@ -202,7 +208,9 @@ Tools: numpy, scipy, pandas, matplotlib (or Jupyter).
 - A2 (3 Dec 2026, calibrate_detection.py): detection = band fraction >= 0.4 AND RMS >= 15 mg AND
   peak concentration >= 0.7 (peak bin +/- 2 bins / band power). On the F3 recordings: shake 93.5 %
   detected, 0 % false alarms (was 81 % physiological, 44 % jerky wave). Margin 0.71 vs 0.65: recheck
-  with volunteers at 4-8 Hz. Firmware still uses the old rule until the C++ port.
+  with volunteers at 4-8 Hz. Ported to firmware v0.4.0 (3 Dec 2026): board = Python 128/128 and 68/68 windows.
+  Metronome check: steady 4 Hz shake 53/54 windows detected, mean 4.017 Hz,
+  concentration 0.85-0.95; steady 2 Hz movement correctly rejected (below band).
 
 ## 9. Project folder layout
 
@@ -250,16 +258,14 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
 
 1. ~~Run the I2C scan~~ Done: OLED 0x3C (SDA21/SCL22) and MPU-6050 0x68, WHO_AM_I 0x68 (SDA13/SCL14), 3 Dec 2026.
 2. ~~Finalise SDA/SCL~~ Done: sensors SDA13/SCL14, OLED SDA21/SCL22, schematic rev 3.
-3. ~~Confirm buzzer type~~ Decided: TMB12A05 (active, magnetic, 5 V). Still to confirm:
-   transistor part number (2N2222A or BC547) and its leg order.
+3. ~~Confirm buzzer type~~ Done: TMB12A05 on GPIO25 via 2N2222 NPN driver, wired and tested
+   3 Dec 2026. Leg order (flat face pointing right, top to bottom): C, B, E.
 4. Order any missing parts (~~sensors, jumper and thin flexible wire~~, ~~4xAA holder with switch~~,
    ~~transistors~~, velcro, 1N4001 diode for D2, 1N4148 diode for D1, ~~TMB12A05 buzzer~~).
 5. ~~Define docs/ble_protocol.md~~ Done (v1 draft, 2 Dec 2026).
 6. Check course rules on AI tool use; note usage in the report.
-7. OLED screens: deferred (decide at firmware step 6). Proposal: start-up (sensor, battery), Idle
-   (TreMoRy-XXXX, phone connected?), Monitoring (big freq or "--", RMS mg, TREMOR, elapsed time;
-   doubles as demo backup if BLE fails), Test (step + big countdown), Errors. Own low-priority
-   task, 2 Hz redraw. Open: live values vs status only, show severity, blank screen to save battery.
+7. ~~OLED screens~~ Done 4 Dec 2026 (live values, no severity yet, no screen blanking yet;
+   blanking to save battery: revisit with the battery work).
 8. Android phone for app testing: the app cannot be built for iPhone (needs a Mac) and the
    emulator has no Bluetooth. Find a teammate's Android or plan test sessions with the borrowed
    demo phone. Firmware BLE can be tested with nRF Connect on iOS.

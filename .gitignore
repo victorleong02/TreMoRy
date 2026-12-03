@@ -42,4 +42,5 @@ desktop.ini
 analysis/data/*
 !analysis/data/synthetic_rest_5Hz_8Hz.csv
 !analysis/data/real_*.csv
+!analysis/data/real_*.png
 !analysis/data/detection_calibration.png
