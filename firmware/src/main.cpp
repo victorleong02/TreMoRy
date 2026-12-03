@@ -116,7 +116,8 @@ static void processingTask(void *) {
 
   if (kSerialRawLog) {
     Serial.println("n,t_ms,ax,ay,az,gx,gy,gz");
-    Serial.println("F,n,t_ms,dom_freq_hz,rms_acc_g,rms_gyro_dps,band_fraction,peak_power,tremor");
+    Serial.println("F,n,t_ms,dom_freq_hz,rms_acc_g,rms_gyro_dps,band_fraction,peak_power,"
+                   "peak_concentration,tremor");
   }
 
   ImuSample s;
@@ -189,9 +190,9 @@ static void processingTask(void *) {
       const unsigned long tMs = (unsigned long)(s.t_us / 1000);
 
       if (kSerialRawLog) {
-        Serial.printf("F,%lu,%lu,%.4f,%.6f,%.4f,%.5f,%.6g,%d\n", (unsigned long)s.n, tMs,
+                Serial.printf("F,%lu,%lu,%.4f,%.6f,%.4f,%.5f,%.6g,%.5f,%d\n", (unsigned long)s.n, tMs,
                       f.domFreqHz, f.rmsAccG, f.rmsGyroDps, f.bandFraction, f.peakPower,
-                      f.tremor ? 1 : 0);
+                      f.peakConcentration, f.tremor ? 1 : 0);
       }
 
       if (state == DeviceState::Test) test.addFeatures(f, s.n);

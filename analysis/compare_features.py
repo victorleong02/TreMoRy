@@ -19,7 +19,8 @@ import pandas as pd
 import tremor
 
 # Allowed differences (CSV rounding of the raw values makes tiny differences unavoidable)
-TOLERANCE = {"rms_acc_g": 1e-4, "rms_gyro_dps": 0.01, "band_fraction": 1e-3}
+TOLERANCE = {"rms_acc_g": 1e-4, "rms_gyro_dps": 0.01, "band_fraction": 1e-3,
+             "peak_concentration": 1e-3}
 PEAK_REL_TOLERANCE = 1e-3  # peak power, relative, checked in tremor windows
 
 
@@ -56,6 +57,9 @@ def main():
 
     all_ok = bool(same_freq[tremor_py].all() and same_flag.all())
     for col, tol in TOLERANCE.items():
+        if f"{col}_board" not in m.columns:
+            print(f"{col:14s}: not in this board file (older firmware), skipped")
+            continue
         worst = float(np.max(np.abs(m[f"{col}_py"] - m[f"{col}_board"])))
         ok = worst <= tol
         all_ok = all_ok and ok

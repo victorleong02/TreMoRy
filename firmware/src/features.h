@@ -12,6 +12,7 @@ struct Features {
   float rmsGyroDps;    // RMS of band-passed gyro, 3 axes combined (deg/s)
   float bandFraction;  // share of movement power inside 3-12 Hz (0 to 1)
   float peakPower;     // power at domFreqHz (arbitrary units, for comparing only)
+  float peakConcentration;  // share of band power in the peak bin +/- 2 bins (0 to 1)
   bool tremor;         // detection result
 };
 
@@ -68,10 +69,14 @@ class FeatureWindow {
     double totalPower = 0.0;
     double peak = -1.0;
     int peakBin = 0;
+    int bandFirst = -1;  // first and last FFT bin inside 3-12 Hz
+    int bandLast = -1;
     for (int k = 0; k <= kNfft / 2; k++) {
       const float fHz = k * binHz;
       if (fHz >= kTotalLowHz) totalPower += power_[k];
       if (fHz >= kBandLowHz && fHz <= kBandHighHz) {
+        if (bandFirst < 0) bandFirst = k;
+        bandLast = k;
         bandPower += power_[k];
         if (power_[k] > peak) {  // '>' keeps the FIRST maximum, like np.argmax
           peak = power_[k];
@@ -82,6 +87,15 @@ class FeatureWindow {
     f.domFreqHz = peakBin * binHz;
     f.peakPower = peak;
     f.bandFraction = totalPower > 0.0 ? bandPower / totalPower : 0.0f;
+
+    // ---- 2b. Peak concentration: band power in the peak bin +/- kPeakHalfWidthBins ----
+    // Rhythmic tremor = one narrow peak (high); jerky movement, physiological tremor and
+    // noise spread over many peaks (low). Kept inside the band at the edges, like tremor.py.
+    const int lo = (peakBin - kPeakHalfWidthBins > bandFirst) ? peakBin - kPeakHalfWidthBins : bandFirst;
+    const int hi = (peakBin + kPeakHalfWidthBins < bandLast) ? peakBin + kPeakHalfWidthBins : bandLast;
+    double peakArea = 0.0;
+    for (int k = lo; k <= hi; k++) peakArea += power_[k];
+    f.peakConcentration = bandPower > 0.0 ? peakArea / bandPower : 0.0f;
 
     // ---- 3. RMS of the band-passed signals (vector magnitude over 3 axes) ----
     double sumAcc = 0.0;
@@ -95,8 +109,9 @@ class FeatureWindow {
     f.rmsAccG = sqrt(sumAcc / kWindowSamples);
     f.rmsGyroDps = sqrt(sumGyro / kWindowSamples);
 
-    // ---- 4. Detection (thresholds are placeholders until calibration) ----
-    f.tremor = f.bandFraction >= kDetectMinFraction && f.rmsAccG >= kDetectMinRmsG;
+    // ---- 4. Detection (A2 rule, same as tremor.is_tremor) ----
+    f.tremor = f.bandFraction >= kDetectMinFraction && f.rmsAccG >= kDetectMinRmsG &&
+               f.peakConcentration >= kDetectMinConcentration;
     return f;
   }
 

@@ -7,7 +7,7 @@ constexpr uint32_t kSerialBaud = 921600;  // must match monitor_speed and captur
 
 // ---- Versions (sent in the BLE INFO message) ----
 constexpr int kProtocolVersion = 1;                // docs/ble_protocol.md
-constexpr const char *kFirmwareVersion = "0.3.0";
+constexpr const char *kFirmwareVersion = "0.4.0";
 
 // ---- Serial output ----
 // false: readable log (state changes, R messages)   true: raw CSV + F lines for capture_serial.py
@@ -30,8 +30,11 @@ constexpr int kNfft = 512;           // NFFT (400 samples zero-padded to 512)
 constexpr float kBandLowHz = 3.0f;   // BAND_LOW_HZ
 constexpr float kBandHighHz = 12.0f; // BAND_HIGH_HZ
 constexpr float kTotalLowHz = 0.5f;  // TOTAL_LOW_HZ
-constexpr float kDetectMinFraction = 0.5f;  // DETECT_MIN_FRACTION (placeholder, TBC)
-constexpr float kDetectMinRmsG = 0.01f;     // DETECT_MIN_RMS_G (placeholder, TBC)
+// Detection rule (A2, 3 Dec 2026): copied from tremor.py, TBC with volunteer recordings
+constexpr float kDetectMinFraction = 0.4f;       // DETECT_MIN_FRACTION
+constexpr float kDetectMinRmsG = 0.015f;         // DETECT_MIN_RMS_G
+constexpr float kDetectMinConcentration = 0.7f;  // DETECT_MIN_CONCENTRATION
+constexpr int kPeakHalfWidthBins = 2;            // PEAK_HALF_WIDTH_BINS (+/- 0.39 Hz)
 // First result when sample 499 arrives (settle 100 + window 400 - 1), like tremor.analyse()
 constexpr uint32_t kFirstResultN = kSettleSamples + kWindowSamples - 1;
 
