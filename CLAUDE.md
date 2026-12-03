@@ -131,7 +131,10 @@ Install CH340 or CP210x driver if no COM port appears. Use a data USB cable.
    WHO_AM_I 0x68 on SDA13/SCL14.
 2. ~~Real sensor at 100 Hz~~ Done 3 Dec 2026 (F1/F2, `mpu.h`): 0 dropped samples, 0 bad reads, period
    9.97-10.03 ms. At rest |a| = 1.088 g (Z offset ~+80 mg) and gyro X ~-11 dps: normal MPU-6050 offsets,
-   removed by the band-pass. Still to do: CSV recordings with capture_serial.py (F3).
+   removed by the band-pass. F3 done 3 Dec 2026: rest / ~3.2 Hz shake / ~1 Hz slow wave recorded (analysis/data/real_*.csv),
+   all 10.000 ms, board = Python. Findings for A2: physiological tremor (12-14 mg, 8-10 Hz) and jerky
+   slow movement (44 % of windows) are flagged; table bumps reach 7 mg; tremor near 3 Hz partly missed.
+   Candidate extra rule: spectral peak concentration >= ~0.7 (rhythmic 0.95 vs others <= 0.5).
 3. ~~Port the validated Python algorithm to C++~~ Done 2 Dec 2026 (simulated sensor): band-pass
    matches SciPy within 8 µg; all 129 windows give identical frequency and tremor flag vs
    tremor.analyse(); features take 6.0 ms per 0.5 s window. Scripts: capture_serial.py,
