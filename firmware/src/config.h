@@ -7,7 +7,7 @@ constexpr uint32_t kSerialBaud = 921600;  // must match monitor_speed and captur
 
 // ---- Versions (sent in the BLE INFO message) ----
 constexpr int kProtocolVersion = 1;                // docs/ble_protocol.md
-constexpr const char *kFirmwareVersion = "0.4.0";
+constexpr const char *kFirmwareVersion = "0.5.0";
 
 // ---- Serial output ----
 // false: readable log (state changes, R messages)   true: raw CSV + F lines for capture_serial.py
@@ -21,6 +21,7 @@ constexpr int kSampleQueueLength = 50;  // 0.5 s of buffering between tasks
 // ---- Task priorities (higher number = runs first) ----
 constexpr UBaseType_t kSamplingPriority = 5;    // must never be late
 constexpr UBaseType_t kProcessingPriority = 2;  // filter, FFT, serial output
+constexpr UBaseType_t kDisplayPriority = 1;     // OLED: lowest, may always wait
 
 // ---- Algorithm: copied from analysis/tremor.py CONFIG, keep identical ----
 constexpr int kWindowSamples = 400;  // WINDOW_S = 4.0 s
@@ -38,11 +39,13 @@ constexpr int kPeakHalfWidthBins = 2;            // PEAK_HALF_WIDTH_BINS (+/- 0.
 // First result when sample 499 arrives (settle 100 + window 400 - 1), like tremor.analyse()
 constexpr uint32_t kFirstResultN = kSettleSamples + kWindowSamples - 1;
 
-// ---- Pins (confirmed 2 Dec 2026, see CLAUDE.md section 3) ----
 // ---- Pins (30-pin DevKit + 1.3" OLED, 3 Dec 2026, see CLAUDE.md section 3) ----
 constexpr int kOledSda = 21;    // OLED bus, Wire (external 1.3" module)
 constexpr int kOledScl = 22;
 constexpr int kOledReset = -1;  // 4-pin module has no reset pin (U8X8_PIN_NONE)
+constexpr uint8_t kOledAddress = 0x3C;    // SH1106, confirmed by I2C scan 3 Dec 2026
+constexpr uint32_t kOledI2cHz = 400000;   // 36.2 ms per full frame (measured)
+constexpr uint32_t kOledRefreshMs = 500;  // 2 Hz redraw
 constexpr int kSensorSda = 13;  // sensor bus, Wire1
 constexpr int kSensorScl = 14;
 constexpr int kBuzzerPin = 25;

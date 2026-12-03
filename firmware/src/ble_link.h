@@ -84,13 +84,16 @@ class BleLink : public NimBLEServerCallbacks, public NimBLECharacteristicCallbac
   }
 
   const char *name() const { return name_; }
+    bool isConnected() const { return connected_; }  // read by the processing task for the OLED
 
   // ---- NimBLE callbacks (these run in the Bluetooth task on core 0) ----
   void onConnect(NimBLEServer *, NimBLEConnInfo &info) override {
+    connected_ = true;
     Serial.printf("# phone connected (%s)\n", info.getAddress().toString().c_str());
   }
 
   void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int reason) override {
+    connected_ = false;
     Serial.printf("# phone disconnected (reason %d)\n", reason);
     post(Command::Disconnected);       // protocol: stop and return to IDLE
     NimBLEDevice::startAdvertising();  // so the phone can connect again
@@ -128,6 +131,7 @@ class BleLink : public NimBLEServerCallbacks, public NimBLECharacteristicCallbac
 
   QueueHandle_t commands_ = nullptr;
   char name_[16] = "";
+  volatile bool connected_ = false;  // written by the Bluetooth task, read by the processing task
   NimBLECharacteristic *live_ = nullptr;
   NimBLECharacteristic *testResult_ = nullptr;  // used in step 5 (test mode)
   NimBLECharacteristic *status_ = nullptr;

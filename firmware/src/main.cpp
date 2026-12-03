@@ -13,6 +13,7 @@
 #include "ble_link.h"
 #include "buzzer.h"
 #include "test_mode.h"
+#include "display.h"
 
 enum class DeviceState { Idle, Monitoring, Test };
 
@@ -24,11 +25,13 @@ static FeatureWindow window;                  // ~22 KB, kept out of the task's 
 static BleLink ble;
 static Buzzer buzzer;
 static TestRun test(ble, buzzer);
+static Display display;
 static volatile uint32_t droppedSamples = 0;  // queue was full (processing too slow)
 
 // Only the processing task changes these
 static DeviceState state = DeviceState::Idle;
 static uint32_t liveSeq = 0;  // "R" message counter, restarts at 0 for each session
+static uint32_t sessionStartN = 0;  // sample number of START_MON / START_TEST (OLED timer)
 static bool sensorOk = false; // false = no sensor, or it stopped answering (latched until reset)
 
 // ---- Sampling task: wakes every 10 ms exactly, reads the sensor, queues the sample ----
@@ -90,9 +93,11 @@ static void handleCommand(Command cmd, uint32_t n) {
         ble.sendError("SENSOR");  // no sensor, or it was lost
       } else if (cmd == Command::StartMon) {
         liveSeq = 0;
+        sessionStartN = n;
         setState(DeviceState::Monitoring);
       } else {
         liveSeq = 0;
+        sessionStartN = n;
         setState(DeviceState::Test);
         test.start(n);
       }
@@ -129,6 +134,8 @@ static void processingTask(void *) {
   int64_t maxDtUs = 0;
   uint32_t maxComputeUs = 0;
   uint32_t count = 0;
+  Features lastF{};     // latest 0.5 s result, for the OLED
+  bool haveF = false;
 
   for (;;) {
     xQueueReceive(sampleQueue, &s, portMAX_DELAY);  // sleep until a sample arrives
@@ -174,9 +181,11 @@ static void processingTask(void *) {
     if (state == DeviceState::Test) {
       const TestEvent ev = test.tick(s.n);
       if (ev == TestEvent::Finished) {
+        display.flash("TEST DONE", "results sent to phone");
         setState(DeviceState::Idle);
       } else if (ev == TestEvent::PostureTimeout) {
         ble.sendError("POSTURE_TIMEOUT");
+        display.flash("TEST STOPPED", "posture not reached");
         setState(DeviceState::Idle);
       }
     }
@@ -187,6 +196,8 @@ static void processingTask(void *) {
       const Features f = window.compute();
       const uint32_t computeUs = esp_timer_get_time() - t0;
       if (computeUs > maxComputeUs) maxComputeUs = computeUs;
+      lastF = f;
+      haveF = true;
       const unsigned long tMs = (unsigned long)(s.t_us / 1000);
 
       if (kSerialRawLog) {
@@ -209,7 +220,24 @@ static void processingTask(void *) {
       }
     }
 
-    // 7. Timing check on the real sample times (microsecond resolution)
+    // 7. OLED: copy the latest values into the display's mailbox. The display task draws
+    //    them every 0.5 s by itself; this copy takes about a microsecond.
+    DisplayData d;
+    d.mode = (state == DeviceState::Monitoring) ? DisplayMode::Monitoring
+             : (state == DeviceState::Test)     ? DisplayMode::Test
+                                                : DisplayMode::Idle;
+    d.sensorOk = sensorOk;
+    d.phoneConnected = ble.isConnected();
+    d.haveFeatures = haveF;
+    d.freqHz = lastF.domFreqHz;
+    d.rmsMg = lastF.rmsAccG * 1000.0f;
+    d.tremor = lastF.tremor;
+    d.elapsedS = (s.n - sessionStartN) / kSampleRateHz;
+    d.testStep = test.stepLabel();
+    d.testSecondsLeft = test.secondsLeft();
+    display.publish(d);
+
+    // 8. Timing check on the real sample times (microsecond resolution)
     if (prevUs >= 0) {
       const int64_t dt = s.t_us - prevUs;
       if (dt < minDtUs) minDtUs = dt;
@@ -219,10 +247,10 @@ static void processingTask(void *) {
 
     if (++count % 1000 == 0) {  // every 1000 samples = 10 s
       Serial.printf("# samples %lu, dropped %lu, bad reads %lu, period min %.3f ms, "
-                    "max %.3f ms, features max %lu us\n",
+                    "max %.3f ms, features max %lu us, oled frame max %lu us\n",
                     (unsigned long)count, (unsigned long)droppedSamples,
                     (unsigned long)badReads, minDtUs / 1000.0, maxDtUs / 1000.0,
-                    (unsigned long)maxComputeUs);
+                    (unsigned long)maxComputeUs, (unsigned long)display.takeMaxFrameUs());
       minDtUs = INT64_MAX;
       maxDtUs = 0;
       maxComputeUs = 0;
@@ -258,7 +286,7 @@ void setup() {
   Serial.begin(kSerialBaud);
   delay(500);
   Serial.println();
-  Serial.printf("# TreMoRy firmware %s: monitoring + test mode\n", kFirmwareVersion);
+  Serial.printf("# TreMoRy firmware %s: monitoring + test mode + OLED\n", kFirmwareVersion);
 
   buzzer.begin(kBuzzerPin);  // LOW = quiet, before anything else can beep
   detectSensor();
@@ -269,6 +297,7 @@ void setup() {
   snprintf(info, sizeof(info), "I,%d,%s,%s,%d", kProtocolVersion, kFirmwareVersion,
            sensorName(sensorType), -1);
   ble.begin(info);
+  display.begin(ble.name(), sensorName(sensorType), kFirmwareVersion);
 
   sampleQueue = xQueueCreate(kSampleQueueLength, sizeof(ImuSample));
 

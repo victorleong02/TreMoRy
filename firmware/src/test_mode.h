@@ -57,6 +57,9 @@ class TestRun {
   TestRun(BleLink &ble, Buzzer &buzzer) : ble_(ble), buzzer_(buzzer) {}
 
   bool active() const { return active_; }
+  // For the OLED: current step name ("" when no test is running) and its countdown
+  const char *stepLabel() const { return active_ ? stepName() : ""; }
+  uint32_t secondsLeft() const { return secondsLeft_; }
 
   // START_TEST arrived at sample n
   void start(uint32_t n) {
@@ -132,6 +135,7 @@ class TestRun {
   TestStep step_ = TestStep::Rest;
   uint32_t stepStartN_ = 0;      // sample number when the current step began
   uint32_t analysisStartN_ = 0;  // first sample used for the phase result
+  uint32_t secondsLeft_ = 0;     // last countdown sent (shown on the OLED)
 
   bool isGoto() const { return step_ == TestStep::GotoFlex || step_ == TestStep::GotoExt; }
 
@@ -163,6 +167,7 @@ class TestRun {
   }
 
   void sendStatus(uint32_t secondsLeft) {
+    secondsLeft_ = secondsLeft;
     char msg[40];
     snprintf(msg, sizeof(msg), "S,TEST,%s,%lu", stepName(), (unsigned long)secondsLeft);
     ble_.setStatus(msg);
