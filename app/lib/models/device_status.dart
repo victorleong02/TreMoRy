@@ -68,6 +68,9 @@ class DeviceError {
         'UNKNOWN_CMD' => 'Device did not recognise the command.',
         'SENSOR' => 'Sensor not found. Check the sensor cable.',
         'POSTURE_TIMEOUT' => 'The arm did not reach the position in time. Test stopped.',
+        // App-side codes (not sent by the firmware)
+        'DISCONNECTED' => 'Connection to the device was lost. Go back to reconnect.',
+        'NOT_CONNECTED' => 'Not connected to the device. Go back to reconnect.',
         _ => 'Device error: $code',
       };
 }
