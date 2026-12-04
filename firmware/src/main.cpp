@@ -14,6 +14,7 @@
 #include "buzzer.h"
 #include "test_mode.h"
 #include "display.h"
+#include "posture.h"
 
 enum class DeviceState { Idle, Monitoring, Test };
 
@@ -26,6 +27,7 @@ static BleLink ble;
 static Buzzer buzzer;
 static TestRun test(ble, buzzer);
 static Display display;
+static TiltMeter tilt;  // F6 groundwork: forearm angle from gravity
 static volatile uint32_t droppedSamples = 0;  // queue was full (processing too slow)
 
 // Only the processing task changes these
@@ -170,6 +172,13 @@ static void processingTask(void *) {
       Serial.printf("%lu,%lu,%.5f,%.5f,%.5f,%.3f,%.3f,%.3f\n",
                     (unsigned long)s.n, (unsigned long)(s.t_us / 1000),
                     lastRaw[0], lastRaw[1], lastRaw[2], lastRaw[3], lastRaw[4], lastRaw[5]);
+    }
+    
+    // 3b. Forearm tilt: 1 s average of the raw accelerometer = gravity direction (F6 groundwork)
+    if (tilt.add(lastRaw[0], lastRaw[1], lastRaw[2]) && kTiltLog && !kSerialRawLog && sensorOk) {
+      const Tilt &t = tilt.last();
+      Serial.printf("# tilt: pitch %+6.1f  roll %+6.1f deg   (g = %+.2f %+.2f %+.2f)\n",
+                    t.pitchDeg, t.rollDeg, t.gx, t.gy, t.gz);
     }
 
     // 4. Buzzer pattern timing (10 ms steps)

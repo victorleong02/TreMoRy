@@ -65,3 +65,7 @@ constexpr uint32_t kTestDiscardS = 2;          // settling time ignored at the s
 constexpr uint32_t kTestMoveS = 5;             // move time shown as a countdown in GOTO steps
 constexpr uint32_t kTestPostureTimeoutS = 15;  // from the start of a GOTO step
 constexpr bool kStubPostureNeverReached = false;  // true = bench test of E,POSTURE_TIMEOUT (until F6)
+
+// ---- Posture (F6 groundwork: tilt from gravity) ----
+constexpr int kTiltSamples = 100;  // average 1 s of raw accel: tremor cancels, gravity remains
+constexpr bool kTiltLog = true;    // print "# tilt: ..." once per second (readable log only)
