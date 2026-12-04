@@ -214,6 +214,12 @@ Tools: numpy, scipy, pandas, matplotlib (or Jupyter).
   with volunteers at 4-8 Hz. Ported to firmware v0.4.0 (3 Dec 2026): board = Python 128/128 and 68/68 windows.
   Metronome check: steady 4 Hz shake 53/54 windows detected, mean 4.017 Hz,
   concentration 0.85-0.95; steady 2 Hz movement correctly rejected (below band).
+- Phone validation (4 Dec 2026, compare_phone.py): GY-521 taped to an iPhone (phyphox, ~99.4 Hz,
+  resampled to 100 Hz), hand shaken to a metronome at 3/4/5/6 Hz. Board vs phone fine frequency
+  (65536-point FFT) differs by at most 0.0015 Hz (= 1 fine bin) at 3.01, 3.87, 5.00, 5.85 Hz;
+  windowed frequencies track the same drifts. Frequency only: amplitude differs ~2x (lever arm,
+  rotation). Hand shakes were 3-6 Hz and very strong (0.3-1.2 g); 8-12 Hz and amplitude need the motor rig.
+  Summary: analysis/data/real_val_phone_summary.csv.
 
 ## 9. Project folder layout
 
