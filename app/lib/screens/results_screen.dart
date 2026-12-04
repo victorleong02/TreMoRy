@@ -103,7 +103,12 @@ class _ResultsScreenState extends State<ResultsScreen> {
                 defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                 children: [
                   _row(theme, ['', 'Rest', 'Flexion', 'Extension'], header: true),
-                  _row(theme, ['Frequency (Hz)', ...cols.map((c) => fmt(c?.meanFreqHz, 2))]),
+                  _row(theme, [
+                    'Frequency (Hz)',
+                    ...cols.map((c) => (c == null || !c.hasTremorAmplitude)
+                        ? '--'
+                        : c.meanFreqHz.toStringAsFixed(2)),
+                  ]),
                   _row(theme, ['Amplitude (mg)', ...cols.map((c) => fmt(c?.rmsAccMg, 1))]),
                   _row(theme, ['Peak power', ...cols.map((c) => fmt(c?.peakPower, 1))]),
                   _row(theme, ['Stability (%)', ...cols.map((c) => fmt(c?.stabilityPct, 1))]),

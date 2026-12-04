@@ -11,6 +11,11 @@ class PhaseResult {
   final double peakPower;     // mean spectral peak height, arbitrary units
   final double stabilityPct;  // variation of RMS (std / mean x 100); lower = steadier
   final double validS;        // seconds actually analysed
+  
+  /// Same 15 mg minimum as the detection rule (tremor.py DETECT_MIN_RMS_G).
+  /// Below it the "mean frequency" is only the loudest bit of sensor noise.
+  static const minTremorMg = 15.0;
+  bool get hasTremorAmplitude => rmsAccMg >= minTremorMg;
 
   const PhaseResult({
     required this.phase,

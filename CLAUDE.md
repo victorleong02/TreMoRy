@@ -180,16 +180,19 @@ Summary:
 
 ## 7. App (Flutter, Android)
 
-Packages in use: `fl_chart`, `sqflite` + `path`, `share_plus` + `path_provider`.
-Still to add: `flutter_blue_plus` + `permission_handler` (real device), `pdf` + `printing` (report).
+Packages in use: `fl_chart`, `sqflite` + `path`, `share_plus` + `path_provider`, `flutter_blue_plus`
+(2.x, used under License.nonprofit = educational). `permission_handler` not needed: flutter_blue_plus
+asks for "Nearby devices" itself. Still to add: `pdf` + `printing` (report).
 State is handled with plain StatefulWidgets (no provider/riverpod), kept simple on purpose.
 Test on a real phone for BLE (emulator has no Bluetooth).
 
 Built so far (with a mock device that sends real protocol strings): live monitoring (values,
 30 s charts, % time with tremor, episodes, lost messages, elapsed clock), test mode (steps,
 countdown, results), history (SQLite, swipe to delete, detail screens), CSV export via the
-Share sheet. Still to do: scan/connect screen + real BLE source, PDF export.
+Share sheet. Still to do: PDF export.
 Keep it simple for physiotherapists and caregivers.
+Real BLE done 4 Dec 2026 (tested on OPPO CPH2343, Android 13): connect screen (scan TreMoRy-*,
+INFO, Open / Disconnect, Demo mode = mock), BleTremorSource, disconnect -> IDLE + save offer.
 
 Setup (Windows): Flutter 3.50, Android Studio, VS Code, Git, PlatformIO installed; NDK
 28.2.13676358 installed; emulator Medium_Phone_API_37.0 works. Analysis: run the app's
@@ -266,9 +269,9 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
 6. Check course rules on AI tool use; note usage in the report.
 7. ~~OLED screens~~ Done 4 Dec 2026 (live values, no severity yet, no screen blanking yet;
    blanking to save battery: revisit with the battery work).
-8. Android phone for app testing: the app cannot be built for iPhone (needs a Mac) and the
-   emulator has no Bluetooth. Find a teammate's Android or plan test sessions with the borrowed
-   demo phone. Firmware BLE can be tested with nRF Connect on iOS.
+8. ~~Android phone for app testing~~ Done: OPPO CPH2343 (Android 13, adb id b29a0fef) available
+   4 Dec 2026; real BLE app tested on it. (The app cannot be built for iPhone; firmware BLE can
+   still be checked with nRF Connect on iOS.)
 9. BLE notify causes up to 0.7 ms sampling jitter. Acceptable for now; if real-sensor results
    suffer, switch to the MPU's own 100 Hz clock + FIFO.
 10. Read the DevKit's regulator marking (expect AMS1117-3.3) before running on 4xAA; measure VIN with USB only.
