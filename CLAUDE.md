@@ -51,7 +51,7 @@ Save this file as `CLAUDE.md` in the project root so it loads every session.
 | Display | External **1.3 inch 128x64 OLED** module (M130-12864-4V; pins VCC, GND, SCL, SDA; no reset pin), controller **SH1106** (U8g2 `U8G2_SH1106_128X64_NONAME_F_HW_I2C`), address **0x3C**, powered from 3V3. Confirmed by I2C scan 3 Dec 2026. |
 | Broken-out pins | Left (top to bottom): EN, VP(36), VN(39), D34, D35, D32, D33, D25, D26, D27, D14, D12, D13, GND, VIN. Right: D23, D22, TX0(1), RX0(3), D21, D19, D18, D5, TX2(17), RX2(16), D4, D2, D15, GND, 3V3. Flash pins are not broken out. |
 | Buzzer | **TMB12A05** active magnetic buzzer (5 V, ~2.4 kHz, ~30 mA, 12 mm) on **GPIO25** via NPN transistor (2N2222), 1 kOhm base resistor, 10 kOhm base pull-down. Active = built-in oscillator: firmware switches it on/off (no PWM tones). Coil type, so keep flyback diode D1. |
-| Power | **4 x AA alkaline** via SPST switch and series diode **D2 (1N4001)** to the DevKit **VIN pin**: ~5.6 V fresh, ~4.4 V when cells reach 1.3 V. Changed from 3 x AA (3 Dec 2026): the board's regulator is assumed to be an AMS1117-3.3 (marking on the DevKit TBC), which needs ~4.4 V in; 3 x AA (3.6-4.5 V) would brown out early. D2 drops ~0.7 V so fresh cells stay below ~5.7 V, and also blocks reverse polarity and USB back-feeding. Never connect USB and battery at the same time. Never feed the battery to the 3V3 pin. |
+| Power | **4 x AA alkaline** via SPST switch and series diode **D2 (1N4001)** to the DevKit **VIN pin**: ~5.6 V fresh, ~4.4 V when cells reach 1.3 V. Changed from 3 x AA (3 Dec 2026): the board's regulator is a 1117-type 3.3 V LDO (marking "1117C 33", confirmed 6 Dec 2026), which needs ~4.4 V in; 3 x AA (3.6-4.5 V) would brown out early. D2 drops ~0.7 V so fresh cells stay below ~5.7 V, and also blocks reverse polarity and USB back-feeding. Never connect USB and battery at the same time. Never feed the battery to the 3V3 pin. |
 | Mounting | ESP32 + battery on the upper arm (velcro). Thin flexible wire to the forearm sensor across the elbow, with strain relief and a removable 4-pin connector. Short twisted SDA/SCL pairs, I2C at 100 kHz. |
 
 **Sensor driver rule:** use **register-level `Wire1` reads** (sensor bus), not the Adafruit MPU6050 library.
@@ -182,14 +182,15 @@ Summary:
 
 Packages in use: `fl_chart`, `sqflite` + `path`, `share_plus` + `path_provider`, `flutter_blue_plus`
 (2.x, used under License.nonprofit = educational). `permission_handler` not needed: flutter_blue_plus
-asks for "Nearby devices" itself. Still to add: `pdf` + `printing` (report).
+asks for "Nearby devices" itself. `pdf` (test report, shared through share_plus like the CSV; `printing` not needed).
 State is handled with plain StatefulWidgets (no provider/riverpod), kept simple on purpose.
 Test on a real phone for BLE (emulator has no Bluetooth).
 
 Built so far (with a mock device that sends real protocol strings): live monitoring (values,
 30 s charts, % time with tremor, episodes, lost messages, elapsed clock), test mode (steps,
 countdown, results), history (SQLite, swipe to delete, detail screens), CSV export via the
-Share sheet. Still to do: PDF export.
+Share sheet. PDF export done 5 Dec 2026 (one A4 page: results table, ratios vs rest, notes;
+tested on the emulator in demo mode, also from History).
 Keep it simple for physiotherapists and caregivers.
 Real BLE done 4 Dec 2026 (tested on OPPO CPH2343, Android 13): connect screen (scan TreMoRy-*,
 INFO, Open / Disconnect, Demo mode = mock), BleTremorSource, disconnect -> IDLE + save offer.
@@ -254,7 +255,7 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
 
 - BLE instead of Wi-Fi/MQTT and web dashboard.
 - 4 x AA alkaline + series diode instead of LiPo + TP4056 (safer, no protection circuit needed).
-- 3 x AA was planned first but rejected: the board's AMS1117 regulator needs ~4.4 V input.
+- 3 x AA was planned first but rejected: the board's 1117 regulator needs ~4.4 V input.
 - 30-pin ESP32 DevKit + separate 1.3 inch OLED (as in the proposal). A Lolin32 board with a built-in
   0.96 inch OLED was used on 2-3 Dec 2026 and then replaced (reason: bigger screen, ESP not connected to display gives more control + complexity).
 - Test protocol: rest baseline + flexion + extension holds, buzzer cues.
@@ -280,7 +281,9 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
    still be checked with nRF Connect on iOS.)
 9. BLE notify causes up to 0.7 ms sampling jitter. Acceptable for now; if real-sensor results
    suffer, switch to the MPU's own 100 Hz clock + FIFO.
-10. Read the DevKit's regulator marking (expect AMS1117-3.3) before running on 4xAA; measure VIN with USB only.
+10. ~~Read the DevKit's regulator marking~~ Done 6 Dec 2026: "1117C 33" (1117-type 3.3 V LDO).
+    On USB: VIN 5.04 V, 3V3 3.25 V (docs/power_measurements.md). VIN is tied to USB 5 V, so
+    always switch the battery off before plugging in USB. Next: wire 4xAA + 1N4001 and measure on battery.
 11. Known limitation: if the sensor loses power briefly it restarts asleep and reads a flat signal
     ("no tremor") until the device is reset. Frozen-data detection was considered and not added.
 
