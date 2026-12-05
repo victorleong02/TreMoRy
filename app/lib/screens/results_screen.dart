@@ -5,6 +5,8 @@ import '../models/phase_result.dart';
 import '../utils/format.dart';
 import '../data/csv_share.dart';
 import '../utils/csv_export.dart';
+import '../data/pdf_share.dart';
+import '../utils/pdf_report.dart';
 import '../widgets/save_session_dialog.dart';
 
 /// Test results. If [history] is given (fresh test), a Save button is shown;
@@ -70,6 +72,23 @@ class _ResultsScreenState extends State<ResultsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
+  }
+
+    Future<void> _exportPdf() async {
+    try {
+      final bytes = await testReportPdf(
+        testedAt: widget.testedAt,
+        label: _label,
+        phases: widget.phases,
+      );
+      final name = csvFileName(label: _label, startedAt: widget.testedAt, kind: 'test')
+          .replaceAll(RegExp(r'\.csv$'), '.pdf');
+      await sharePdf(fileName: name, bytes: bytes);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('PDF export failed: $e')));
     }
   }
 
@@ -156,9 +175,10 @@ class _ResultsScreenState extends State<ResultsScreen> {
             label: const Text('Export CSV'),
           ),
           const SizedBox(height: 8),
-          const OutlinedButton(
-            onPressed: null, // PDF export comes later
-            child: Text('Export PDF (coming later)'),
+          OutlinedButton.icon(
+            onPressed: _exportPdf,
+            icon: const Icon(Icons.picture_as_pdf),
+            label: const Text('Export PDF'),
           ),
           const SizedBox(height: 8),
           TextButton(
