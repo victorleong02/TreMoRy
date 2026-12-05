@@ -21,4 +21,21 @@ Findings:
 - Because VIN is tied to the USB 5 V, a battery connected together with USB could push
   current back into the PC. Rule: switch the battery off before plugging in USB.
 
-Not measured yet: VIN with the phone connected and monitoring running; VIN and runtime on battery.
+## On battery: 4 x AA alkaline + switch + 1N4001 (6 Dec 2026, USB unplugged)
+
+Fresh alkaline cells. Firmware running, OLED on, no phone connected.
+
+| Measured (to GND) | Value |
+|---|---|
+| Pack, unloaded (holder leads, nothing connected) | **6.25 V** (1.56 V per cell) |
+| Pack, loaded (1N4001 anode) | **5.88 V** (sag 0.37 V: cells + holder springs + switch) |
+| VIN (1N4001 cathode) | **5.10 V** |
+| 3V3 | **3.25 V** (same as on USB) |
+
+Findings:
+- Measured diode drop: 5.88 - 5.10 = **0.78 V** (slightly above the 0.7 V assumed).
+- Minimum loaded pack voltage: 4.4 V (1117 minimum at VIN) + 0.78 V = **5.18 V**, about
+  1.30 V per cell while running. With fresh cells the headroom is about 0.7 V.
+- The device starts and runs normally on battery (OLED on).
+
+Not measured yet: supply current, runtime, VIN with the phone connected and monitoring running.

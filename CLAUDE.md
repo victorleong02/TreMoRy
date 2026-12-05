@@ -271,7 +271,7 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
 3. ~~Confirm buzzer type~~ Done: TMB12A05 on GPIO25 via 2N2222 NPN driver, wired and tested
    3 Dec 2026. Leg order (flat face pointing right, top to bottom): C, B, E.
 4. Order any missing parts (~~sensors, jumper and thin flexible wire~~, ~~4xAA holder with switch~~,
-   ~~transistors~~, velcro, 1N4001 diode for D2, 1N4148 diode for D1, ~~TMB12A05 buzzer~~).
+   ~~transistors~~, velcro, ~~1N4001 diode for D2~~, 1N4148 diode for D1, ~~TMB12A05 buzzer~~).
 5. ~~Define docs/ble_protocol.md~~ Done (v1 draft, 2 Dec 2026).
 6. Check course rules on AI tool use; note usage in the report.
 7. ~~OLED screens~~ Done 4 Dec 2026 (live values, no severity yet, no screen blanking yet;
@@ -283,7 +283,8 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
    suffer, switch to the MPU's own 100 Hz clock + FIFO.
 10. ~~Read the DevKit's regulator marking~~ Done 6 Dec 2026: "1117C 33" (1117-type 3.3 V LDO).
     On USB: VIN 5.04 V, 3V3 3.25 V (docs/power_measurements.md). VIN is tied to USB 5 V, so
-    always switch the battery off before plugging in USB. Next: wire 4xAA + 1N4001 and measure on battery.
+    always switch the battery off before plugging in USB. On battery 6 Dec 2026: pack 6.25 V unloaded /
+    5.88 V loaded, 1N4001 drop 0.78 V, VIN 5.10 V, 3V3 3.25 V; needs >= ~1.30 V per cell while running.
 11. Known limitation: if the sensor loses power briefly it restarts asleep and reads a flat signal
     ("no tremor") until the device is reset. Frozen-data detection was considered and not added.
 
