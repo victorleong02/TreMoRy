@@ -17,23 +17,24 @@ Save this file as `CLAUDE.md` in the project root so it loads every session.
   Ahmad Badawi, USM (Dr Syamimi, Mr Akasyah, Mr Chin). They agreed to the direction.
 - **Framing:** a *monitoring prototype*, NOT a diagnostic device.
 - **Ethics:** use healthy student volunteers only (real patient data likely needs ethics approval).
-- **Team:** Victor Leong Yue Soon (lead, software), Liong Jin Fu (integration, purchasing),
-  Muhammad Faizulhakim (enclosure/mechanical), Sajidah binti Afaq Ahmed (algorithms),
-  Mohamad Zaim (power circuit, budget).
+- **Team:** Victor Leong Yue Soon (Lead, Software), Liong Jin Fu (PCB, Wiring), Mohamad Zaim Bin Mohd Zu (AI Integration), 
+  Sajidah Binti Afaq Ahmed (Administration), Muhammad Faizulhakim Bin Mohd Faizam (Enclosure)
 
 ## 2. What the device does
 
 **Function 1: Continuous monitoring**
-- Sensor on the forearm detects tremor; live results shown in the app.
-- Outputs: dominant frequency, amplitude (RMS), tremor-band power fraction,
-  severity index 1-10, % time with tremor, episode count, episode start time and duration.
-- Optional alarm (buzzer) if severity is critical.
+- One sensor at the wrist detects tremor; live results shown in the app.
+- Outputs: dominant frequency (Hz), amplitude (RMS, mg = milli-g), tremor-band power fraction,
+  % time with tremor, episode count. No severity scale (clinic, 9 Dec 2026: the doctor interprets).
+- Planned: short AI summary of the numbers in the app (Zaim), describing, not diagnosing.
 
 **Function 2: Test mode (standardised posture-hold assessment, not a "stress test")**
-- Sequence: short rest baseline, then flexion hold ~10 s, then extension hold ~10 s.
-- Buzzer beeps cue each step (patient cannot watch a screen during holds).
-- Use accelerometer tilt to confirm the arm reached the target posture before the hold timer starts.
-- Discard the first 1-2 s of each hold as settling time.
+- Sequence (clinic, 9 Dec 2026): 5 s get ready, rest 30 s, 5 s get ready, flexion hold 30 s,
+  5 s get ready, extension hold 30 s (about 1 min 45 s).
+- Buzzer cues: 2 short = get ready, 1 long = measuring starts, 3 = done.
+- Use accelerometer tilt to confirm the arm reached the target posture before the hold timer starts
+  (F6, still a stub: needs the joint and the final sensor position).
+- Discard the first 2 s of each phase as settling time (28 s analysed).
 - Per hold: mean frequency, RMS, peak power, stability (variation of RMS).
 - App shows a results screen, then PDF export.
 - Confirm with the clinic which joint is moved (elbow assumed; a wrist movement would not be
@@ -45,14 +46,14 @@ Save this file as `CLAUDE.md` in the project root so it loads every session.
 |---|---|
 | MCU | **30-pin ESP32 DevKit** (ESP-32 module, USB-C, CP2102 USB-serial, headers soldered). Replaced the Lolin32-OLED clone on 3 Dec 2026. |
 | Sensor | GY-521 **MPU-6050** (WHO_AM_I 0x68 confirmed 3 Dec 2026). Team also owns a GY-6500 **MPU-6500** (driver accepts both). |
-| Sensor 1 | Forearm (anterior), AD0 = GND, address **0x68** |
-| Sensor 2 (optional, add later) | Index finger, AD0 = 3V3, address **0x69**, same I2C bus |
+| Sensor 1 | **Wrist** (team decision 9 Dec 2026; exact spot TBC: watch position or back of the hand), AD0 = GND, address **0x68** |
+| Sensor 2 | **Dropped** 9 Dec 2026 (one sensor only; removed from the schematic in rev 4). Was: index finger, 0x69. |
 | I2C buses | Two separate buses (the ESP32 has two I2C controllers). **Sensors: SDA = GPIO13, SCL = GPIO14** (`Wire1`, 100 kHz). **OLED: SDA = GPIO21, SCL = GPIO22** (`Wire`, 400 kHz). Separate so OLED redraws (36.2 ms per full frame, measured) never block 100 Hz sampling. |
 | Display | External **1.3 inch 128x64 OLED** module (M130-12864-4V; pins VCC, GND, SCL, SDA; no reset pin), controller **SH1106** (U8g2 `U8G2_SH1106_128X64_NONAME_F_HW_I2C`), address **0x3C**, powered from 3V3. Confirmed by I2C scan 3 Dec 2026. |
 | Broken-out pins | Left (top to bottom): EN, VP(36), VN(39), D34, D35, D32, D33, D25, D26, D27, D14, D12, D13, GND, VIN. Right: D23, D22, TX0(1), RX0(3), D21, D19, D18, D5, TX2(17), RX2(16), D4, D2, D15, GND, 3V3. Flash pins are not broken out. |
 | Buzzer | **TMB12A05** active magnetic buzzer (5 V, ~2.4 kHz, ~30 mA, 12 mm) on **GPIO25** via NPN transistor (2N2222), 1 kOhm base resistor, 10 kOhm base pull-down. Active = built-in oscillator: firmware switches it on/off (no PWM tones). Coil type, so keep flyback diode D1. |
 | Power | **4 x AA alkaline** via SPST switch and series diode **D2 (1N4001)** to the DevKit **VIN pin**: ~5.6 V fresh, ~4.4 V when cells reach 1.3 V. Changed from 3 x AA (3 Dec 2026): the board's regulator is a 1117-type 3.3 V LDO (marking "1117C 33", confirmed 6 Dec 2026), which needs ~4.4 V in; 3 x AA (3.6-4.5 V) would brown out early. D2 drops ~0.7 V so fresh cells stay below ~5.7 V, and also blocks reverse polarity and USB back-feeding. Never connect USB and battery at the same time. Never feed the battery to the 3V3 pin. |
-| Mounting | ESP32 + battery on the upper arm (velcro). Thin flexible wire to the forearm sensor across the elbow, with strain relief and a removable 4-pin connector. Short twisted SDA/SCL pairs, I2C at 100 kHz. |
+| Mounting | TBC with the enclosure (Faizul) and PCB (Jin Fu). Sensor at the wrist, fixed rigidly (a loose sensor rattles and looks like tremor). Enclosure exposes the OLED, buzzer, USB-C, EN and BOOT. |
 
 **Sensor driver rule:** use **register-level `Wire1` reads** (sensor bus), not the Adafruit MPU6050 library.
 Accept WHO_AM_I (reg 0x75) = **0x68 (MPU-6050) or 0x70 (MPU-6500)**, since cheap "6050"
@@ -64,21 +65,23 @@ USB serial (TX0/RX0); 34-39 are input only. Used: 13/14 (sensor I2C), 21/22 (OLE
 Free: 4, 16, 17, 18, 19, 23, 26, 27, 32, 33. Battery divider: an ADC1 pin (GPIO34, 35, 36 or 39), TBC;
 not ADC2 pins (unreliable while the radio is on).
 
-## 4. Schematic (KiCad, rev 3, 3 Dec 2026)
+## 4. Schematic (KiCad, rev 4, 9 Dec 2026)
 
 Located in `hardware/`: `tremory.kicad_sch`, plus the project symbol library
-`esp32_30pin_revised.kicad_sym` (listed in `sym-lib-table`). PDF: `docs/tremory_rev3.pdf`.
+`esp32_30pin_revised.kicad_sym` (listed in `sym-lib-table`). PDF: `docs/tremory_rev4.pdf` (older revisions kept as history).
 - U1 = 30-pin ESP32 DevKit symbol (downloaded; pin types fixed: VIN power input, 3.3v power output,
   GND power input).
-- U2 (forearm) / U3 (finger) = MPU-6050 chip symbols standing in for GY-521 modules.
-  U2 AD0 -> GND (0x68), U3 AD0 -> +3V3 (0x69); unused sensor pins no-connect.
+- U2_WRIST1 = MPU-6050 chip symbol standing in for the GY-521 module (one sensor, at the wrist).
+  AD0 -> GND (0x68); unused sensor pins no-connect. U3 (finger, 0x69) removed in rev 4 (9 Dec 2026).
+- Title-block comments (rev 4): USB/battery rule, U1 (1117 3.3 V LDO), U2 (wrist, 0x68, IO13/IO14),
+  J2 (OLED, IO21/IO22).
 - Sensor bus: labels SDA (GPIO13) and SCL (GPIO14). OLED bus: OLED_SDA (GPIO21), OLED_SCL (GPIO22).
 - J2 = 1.3 inch OLED module header: 1 VCC (+3V3), 2 GND, 3 SCL, 4 SDA.
 - Power: BT1 (4xAA alkaline) -> SW2 -> D2 (1N4001, cathode to +5V) -> +5V = U1 VIN.
 - Buzzer: +5V -> BZ1 (TMB12A05, D1 1N4148 across it) -> Q1 2N2222 collector, emitter -> GND;
   GPIO25 (BUZ_CTRL) -> R1 1k -> base; R2 10k base pull-down.
-- PWR_FLAGs on +5V and GND only (+3V3 is driven by U1's 3.3v pin). ERC: 0 errors (3 Dec 2026).
-- Optional later: J1 connector for the forearm cable; battery divider into an ADC1 pin.
+- PWR_FLAGs on +5V and GND only (+3V3 is driven by U1's 3.3v pin). ERC: 0 errors (rev 4, 9 Dec 2026).
+- Optional later: J1 sensor connector (only if the sensor sits in a separate housing); battery divider into an ADC1 pin.
 - Claude Code should NOT edit the KiCad files.
 
 ## 5. Firmware plan (PlatformIO, Arduino framework)
@@ -146,17 +149,18 @@ Install CH340 or CP210x driver if no COM port appears. Use a data USB cable.
 5. ~~Test mode state machine with buzzer cues~~ Done 3 Dec 2026 (F4 software/F5/F7, simulated signal):
    REST -> GOTO_FLEX -> HOLD_FLEX -> GOTO_EXT -> HOLD_EXT -> DONE, H results from windows fully inside
    each analysed part. Posture check is a stub until F6 (tilt thresholds + clinic answer).
-   F4 hardware done 3 Dec 2026: buzzer driver wired, full test sequence heard on USB power.
+   F4 hardware done 3 Dec 2026: buzzer driver wired, full test sequence heard on USB power. 
+   Test mode v2 done 9 Dec 2026 (v0.6.0, protocol v2): GOTO_REST 5 s first, all phases 30 s,
+   first 2 s discarded (~48 windows per phase); Demo mode, board and beeps checked.
 6. ~~OLED display~~ Done 4 Dec 2026 (F10, v0.5.0): start-up, IDLE/MON live values (freq or --,
    RMS mg, TREMOR badge, phone state / timer), TEST step + countdown, messages, sensor error.
-   Live values also in IDLE, so it works without a phone (demo backup). Still to do: second
-   sensor, battery voltage reading (optional divider into GPIO36 or GPIO39, TBC).
+   Live values also in IDLE, so it works without a phone (demo backup). Still to do: battery voltage reading (optional divider into GPIO36 or GPIO39, TBC).
 
 ## 6. BLE (replaces Wi-Fi/MQTT from the proposal)
 
 Reason: lower power, simpler pairing, no router or internet needed in a clinic.
 
-**Full specification: `docs/ble_protocol.md` (version 1, draft 2 Dec 2026).** Firmware and app
+**Full specification: `docs/ble_protocol.md` (version 2, 9 Dec 2026).** Firmware and app
 must both follow that file. Any change there = bump the protocol version and update both sides.
 
 Summary:
@@ -173,10 +177,11 @@ Summary:
 - Format: ASCII text, comma-separated, type letter first, max 60 bytes per message.
   App must request MTU >= 64 (firmware prefers 247).
 - Live result fields: seq, t_ms, freq (Hz), RMS accel (mg), RMS gyro (dps), band power (%),
-  tremor flag (0/1), severity (0 until calibrated, then 1-10).
+  tremor flag (0/1), severity (reserved, always 0: no scale, clinic 9 Dec 2026).
 - App shows "--" for frequency when the tremor flag is 0.
 - On disconnect the device stops and returns to IDLE.
-- Test timing (rest 10 s, move 5 s, holds 10 s, discard 2 s, posture timeout 15 s) is TBC with the clinic.
+- Test timing (clinic, 9 Dec 2026): get ready 5 s before each phase, rest 30 s, holds 30 s,
+  discard 2 s, posture timeout 15 s.
 
 ## 7. App (Flutter, Android)
 
@@ -192,6 +197,9 @@ countdown, results), history (SQLite, swipe to delete, detail screens), CSV expo
 Share sheet. PDF export done 5 Dec 2026 (one A4 page: results table, ratios vs rest, notes;
 tested on the emulator in demo mode, also from History).
 Keep it simple for physiotherapists and caregivers.
+9 Dec 2026: severity removed from the UI; every mg labelled milli-g (`mgNote` in utils/format.dart);
+test mode v2. Handed over to Zaim for the AI summary: see docs/handover_app.md (rules: app works
+offline, AI describes and never grades, no token in git, branch ai-summary + pull request).
 Real BLE done 4 Dec 2026 (tested on OPPO CPH2343, Android 13): connect screen (scan TreMoRy-*,
 INFO, Open / Disconnect, Demo mode = mock), BleTremorSource, disconnect -> IDLE + save offer.
 
@@ -205,7 +213,8 @@ Purpose: design and prove the algorithm on the PC before porting it, and produce
 Tools: numpy, scipy, pandas, matplotlib (or Jupyter).
 - Load CSV logs, apply band-pass, FFT, compute features, plot signals and spectra.
 - Serve as the reference ("answer key") for the C++ port.
-- Calibrate the 1-10 severity scale from volunteer recordings.
+- ~~Calibrate the 1-10 severity scale~~ Dropped 9 Dec 2026 (no scale in the app).
+  Still to do: one rest recording at the wrist to recheck the 15 mg threshold.
 - Validation: known-frequency source (vibration motor or speaker platform at 3-12 Hz),
   comparison with a phone IMU app, volunteers mimicking tremor to a metronome.
   Report frequency error and repeatability.
@@ -248,7 +257,7 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
 | 5 Validation + calibration + PDF | 28 Dec-3 Jan | Error and repeatability numbers |
 | 6 Freeze | 4-9 Jan | No new features; rehearse demo; backup if BLE fails |
 
-**Cut first if behind:** finger sensor, PDF export, episode count/start time, OLED polish.
+**Cut first if behind:** ~~finger sensor~~ (dropped), PDF export (done), episode count/start time, OLED polish.
 **Never cut:** live frequency and amplitude, test mode flow, validation numbers.
 
 ## 11. Changes from the submitted proposal (must be justified in the report)
@@ -263,6 +272,11 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
 - Sensor may be MPU-6500 if used instead of MPU-6050 (pin/register compatible, lower noise).
 - Known proposal errors (do not fix in proposal, just be aware): cost table RM100.35 lists
   4 sensors, 1.3 inch OLED, AA batteries; Section 4.3 text mentions a PV panel from another project.
+- One sensor at the wrist instead of forearm + finger (team decision 9 Dec 2026; schematic rev 4).
+- No severity scale (the doctor interprets the values). Planned AI text summary that needs
+  internet; only that feature, everything else works offline.
+- Test phases 30 s with a 5 s get-ready countdown (IPPT doctor, 9 Dec 2026).
+  
 
 ## 12. Open items right now
 
@@ -287,6 +301,16 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
     5.88 V loaded, 1N4001 drop 0.78 V, VIN 5.10 V, 3V3 3.25 V; needs >= ~1.30 V per cell while running.
 11. Known limitation: if the sensor loses power briefly it restarts asleep and reads a flat signal
     ("no tremor") until the device is reset. Frozen-data detection was considered and not added.
+12. Exact sensor position at the wrist (watch position or back of the hand) and the joint for
+    flexion/extension: decides whether the posture check (F6) can work. Then one tilt spot check
+    in the enclosure and one rest recording at the wrist (recheck 15 mg).
+13. AI summary wording (describe, not grade) to be confirmed with the doctor.
+14. PCB (Jin Fu), from schematic rev 4: keep D1 1N4148, decide on a battery divider (ADC1 pin) and
+    a sensor connector J1 (only if the sensor sits in a separate housing), DevKit on female headers,
+    outline agreed with the enclosure; order by mid-December; breadboard = demo backup.
+15. Enclosure (Faizul): OLED window, buzzer hole, USB-C, EN/BOOT pinholes, power switch, battery
+    door, strap slots, sensor fixed rigidly.
+16. Install the new release APK on the OPPO (protocol v2; an old app warns "expects protocol 1").
 
 ## 13. How to work with me (rules for Claude Code)
 
