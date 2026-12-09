@@ -12,8 +12,8 @@ import 'tremor_source.dart';
 /// (R, S, E, H lines) and parsed with the same parsers the BLE code will use.
 ///
 /// Monitoring: repeating 60 s cycle (rest -> 5 Hz -> 8 Hz), values from the Python results.
-/// Test: REST 10 s -> GOTO_FLEX (5 s move time) -> HOLD_FLEX 10 s
-///       -> GOTO_EXT (5 s) -> HOLD_EXT 10 s -> DONE -> IDLE.
+/// Test (protocol v2): GOTO_REST 5 s -> REST 30 s -> GOTO_FLEX 5 s -> HOLD_FLEX 30 s
+///       -> GOTO_EXT 5 s -> HOLD_EXT 30 s -> DONE -> IDLE.
 class MockTremorSource implements TremorSource {
   /// Set true to simulate the patient never reaching the flexion position.
   final bool simulatePostureTimeout;
@@ -39,11 +39,12 @@ class MockTremorSource implements TremorSource {
   // 'actual' = seconds before the mock moves on to the next step
   // GOTO steps: 5 s move time; the mock's "arm" is in position when it ends.
   static const _steps = [
-    _MockStep('REST', 10, 10),
+    _MockStep('GOTO_REST', 5, 5),
+    _MockStep('REST', 30, 30),
     _MockStep('GOTO_FLEX', 5, 5),
-    _MockStep('HOLD_FLEX', 10, 10),
+    _MockStep('HOLD_FLEX', 30, 30),
     _MockStep('GOTO_EXT', 5, 5),
-    _MockStep('HOLD_EXT', 10, 10),
+    _MockStep('HOLD_EXT', 30, 30),
   ];
 
   /// Give up if the posture is not reached this long after a GOTO step began.
@@ -130,7 +131,7 @@ class MockTremorSource implements TremorSource {
     final elapsed = _stepTicks ~/ 2;
 
     final isGoto = step.name.startsWith('GOTO');
-    final timingOut = isGoto && simulatePostureTimeout;
+    final timingOut = isGoto && step.name != 'GOTO_REST' && simulatePostureTimeout;
     final finishAt = timingOut ? _postureTimeoutS : step.actual;
 
     if (elapsed < finishAt) {
@@ -191,9 +192,9 @@ class MockTremorSource implements TremorSource {
   /// H message for one phase.
   String _phaseLine(String phase) {
     final (f, rms, peak, stab, valid) = switch (phase) {
-      'REST' => (4.20 + _jitter(0.5), 3.1 + _jitter(0.2), 0.1, 12.0 + _jitter(2), 10.0),
-      'FLEX' => (5.08 + _jitter(0.05), 34.5 + _jitter(1.0), 20.3 + _jitter(1.0), 8.4 + _jitter(1), 8.0),
-      _ => (5.10 + _jitter(0.05), 31.8 + _jitter(1.0), 18.9 + _jitter(1.0), 9.1 + _jitter(1), 8.0),
+      'REST' => (4.20 + _jitter(0.5), 3.1 + _jitter(0.2), 0.1, 12.0 + _jitter(2), 28.0),
+      'FLEX' => (5.08 + _jitter(0.05), 34.5 + _jitter(1.0), 20.3 + _jitter(1.0), 8.4 + _jitter(1), 28.0),
+      _ => (5.10 + _jitter(0.05), 31.8 + _jitter(1.0), 18.9 + _jitter(1.0), 9.1 + _jitter(1), 28.0),
     };
     return 'H,$phase,${f.toStringAsFixed(2)},${rms.toStringAsFixed(1)},'
         '${peak.toStringAsFixed(1)},${stab.toStringAsFixed(1)},${valid.toStringAsFixed(1)}';

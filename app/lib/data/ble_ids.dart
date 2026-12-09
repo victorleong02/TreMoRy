@@ -2,7 +2,7 @@
 /// Must stay identical to firmware/src/ble_link.h.
 class BleIds {
   static const namePrefix = 'TreMoRy-';  // advertised name is TreMoRy-XXXX
-  static const protocolVersion = '1';
+  static const protocolVersion = '2';
 
   static const service    = 'b6f20001-3c8a-4e5d-9f17-2a4c6e8d0b31';
   static const live       = 'b6f20002-3c8a-4e5d-9f17-2a4c6e8d0b31';  // notify: R

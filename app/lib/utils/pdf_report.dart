@@ -71,8 +71,9 @@ Future<Uint8List> testReportPdf({
           pw.SizedBox(height: 16),
           pw.Text('Notes', style: bold),
           pw.SizedBox(height: 4),
-          pw.Text('- Test: rest baseline, then flexion hold, then extension hold. '
-              'The first seconds of each hold are not analysed (settling).', style: small),
+          pw.Text('- Test: rest 30 s, flexion hold 30 s, extension hold 30 s, each after a '
+              '5 s get-ready countdown. The first 2 s of each phase are not analysed (settling).',
+              style: small),
           pw.Text('- Frequency is shown as -- when the amplitude is below '
               '${PhaseResult.minTremorMg.toStringAsFixed(0)} mg (no measurable tremor).', style: small),
           pw.Text('- Amplitude is the RMS of the band-passed (3-12 Hz) acceleration, '

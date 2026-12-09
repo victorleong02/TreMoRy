@@ -21,6 +21,12 @@ void main() {
       expect(s.secondsLeft, 7);
     });
 
+    test('get-ready step (protocol v2)', () {
+      final s = DeviceStatus.fromProtocol('S,TEST,GOTO_REST,5');
+      expect(s.step, TestStep.gotoRest);
+      expect(s.secondsLeft, 5);
+    });
+
     test('unknown step is rejected', () {
       expect(() => DeviceStatus.fromProtocol('S,TEST,JUMP,3'), throwsFormatException);
     });

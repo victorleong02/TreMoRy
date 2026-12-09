@@ -32,7 +32,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
   bool _searchedOnce = false;
   BluetoothDevice? _connecting;  // device we are connecting to right now
   BluetoothDevice? _device;      // connected device
-  String? _info;                 // INFO message, e.g. "I,1,0.5.0,MPU6050,-1"
+  String? _info;                 // INFO message, e.g. "I,2,0.6.0,MPU6050,-1"
   String? _message;              // problem to show to the user
   bool _opening = false;         // setting up notifications before showing the tabs
 

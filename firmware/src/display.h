@@ -190,7 +190,8 @@ class Display {
 
   void drawTest(const DisplayData &d) {
     const char *label = d.testStep;
-    if (!strcmp(label, "GOTO_FLEX")) label = "MOVE TO FLEX";
+    if (!strcmp(label, "GOTO_REST")) label = "GET READY";
+    else if (!strcmp(label, "GOTO_FLEX")) label = "MOVE TO FLEX";
     else if (!strcmp(label, "HOLD_FLEX")) label = "HOLD FLEX";
     else if (!strcmp(label, "GOTO_EXT")) label = "MOVE TO EXT";
     else if (!strcmp(label, "HOLD_EXT")) label = "HOLD EXT";

@@ -1,6 +1,8 @@
 // TreMoRy firmware - F5/F7: test mode (standardised posture-hold assessment)
-// REST 10 s -> GOTO_FLEX (5 s move) -> HOLD_FLEX 10 s -> GOTO_EXT (5 s) -> HOLD_EXT 10 s -> DONE
-// (docs/ble_protocol.md sections 6, 7 and 9; timings TBC with the clinic)
+// GOTO_REST 5 s -> REST 30 s -> GOTO_FLEX 5 s -> HOLD_FLEX 30 s -> GOTO_EXT 5 s -> HOLD_EXT 30 s -> DONE
+// (docs/ble_protocol.md version 2, sections 6, 7 and 9; timings from the clinic, 9 Dec 2026)
+// GOTO steps = 5 s "get ready" countdown. Beeps: 2 short = get ready, 1 long = measuring starts,
+// 3 = test done. The first kTestDiscardS seconds of every measured phase are not analysed.
 // Time is counted in samples (100 per second): the test runs on the same clock as the data.
 #pragma once
 #include <Arduino.h>
@@ -10,7 +12,7 @@
 #include "ble_link.h"
 #include "buzzer.h"
 
-enum class TestStep { Rest, GotoFlex, HoldFlex, GotoExt, HoldExt };
+enum class TestStep { GotoRest, Rest, GotoFlex, HoldFlex, GotoExt, HoldExt };
 enum class TestEvent { None, Finished, PostureTimeout };
 
 // Averages the 0.5 s feature windows of one phase into an "H" message
@@ -61,11 +63,11 @@ class TestRun {
   const char *stepLabel() const { return active_ ? stepName() : ""; }
   uint32_t secondsLeft() const { return secondsLeft_; }
 
-  // START_TEST arrived at sample n
+  // START_TEST arrived at sample n: begin with the 5 s get-ready countdown
   void start(uint32_t n) {
     active_ = true;
     Serial.println("# test started");
-    enterStep(TestStep::Rest, n);
+    enterStep(TestStep::GotoRest, n);
   }
 
   // STOP, phone disconnected, or sensor lost
@@ -81,12 +83,13 @@ class TestRun {
     if (elapsed == 0 || elapsed % kSampleRateHz != 0) return TestEvent::None;
     const uint32_t secs = elapsed / kSampleRateHz;
 
-    // GOTO steps: 5 s countdown, then wait (showing 0) until the posture is reached
+    // GOTO steps: 5 s get-ready countdown. GOTO_REST then starts the rest phase straight away;
+    // GOTO_FLEX / GOTO_EXT wait (showing 0) until the posture is reached.
     if (isGoto()) {
       if (secs < kTestMoveS) {
         sendStatus(kTestMoveS - secs);
-      } else if (postureReached()) {
-        enterStep(step_ == TestStep::GotoFlex ? TestStep::HoldFlex : TestStep::HoldExt, n);
+      } else if (step_ == TestStep::GotoRest || postureReached()) {
+        enterStep(measuredStepAfter(step_), n);
       } else if (secs >= kTestPostureTimeoutS) {
         active_ = false;
         Serial.println("# test: posture not reached in time");
@@ -132,17 +135,30 @@ class TestRun {
   Buzzer &buzzer_;
   PhaseStats stats_;
   bool active_ = false;
-  TestStep step_ = TestStep::Rest;
+  TestStep step_ = TestStep::GotoRest;
   uint32_t stepStartN_ = 0;      // sample number when the current step began
   uint32_t analysisStartN_ = 0;  // first sample used for the phase result
   uint32_t secondsLeft_ = 0;     // last countdown sent (shown on the OLED)
 
-  bool isGoto() const { return step_ == TestStep::GotoFlex || step_ == TestStep::GotoExt; }
+  bool isGoto() const {
+    return step_ == TestStep::GotoRest || step_ == TestStep::GotoFlex ||
+           step_ == TestStep::GotoExt;
+  }
+
+  // The measured step that follows each get-ready step
+  static TestStep measuredStepAfter(TestStep gotoStep) {
+    switch (gotoStep) {
+      case TestStep::GotoRest: return TestStep::Rest;
+      case TestStep::GotoFlex: return TestStep::HoldFlex;
+      default:                 return TestStep::HoldExt;
+    }
+  }
 
   uint32_t stepLengthS() const { return (step_ == TestStep::Rest) ? kTestRestS : kTestHoldS; }
 
   const char *stepName() const {
     switch (step_) {
+      case TestStep::GotoRest: return "GOTO_REST";
       case TestStep::Rest:     return "REST";
       case TestStep::GotoFlex: return "GOTO_FLEX";
       case TestStep::HoldFlex: return "HOLD_FLEX";
@@ -151,19 +167,17 @@ class TestRun {
     }
   }
 
-  // F6 TODO: real tilt check from the accelerometer (needs the sensor + the clinic's angles)
+  // F6 TODO: real tilt check from the accelerometer (needs the clinic's joint + angles)
   bool postureReached() const { return !kStubPostureNeverReached; }
 
   void enterStep(TestStep step, uint32_t n) {
     step_ = step;
     stepStartN_ = n;
     stats_.reset();
-    const bool hold = (step == TestStep::HoldFlex || step == TestStep::HoldExt);
-    analysisStartN_ = n + (hold ? kTestDiscardS * kSampleRateHz : 0);
+    analysisStartN_ = n + kTestDiscardS * kSampleRateHz;  // used by REST and the holds
     sendStatus(isGoto() ? kTestMoveS : stepLengthS());
-    if (step == TestStep::Rest) buzzer_.play(BeepPattern::Short);
-    else if (isGoto()) buzzer_.play(BeepPattern::Double);
-    else buzzer_.play(BeepPattern::Long);
+    // 2 short beeps = get ready, 1 long beep = measuring starts
+    buzzer_.play(isGoto() ? BeepPattern::Double : BeepPattern::Long);
   }
 
   void sendStatus(uint32_t secondsLeft) {
@@ -177,8 +191,7 @@ class TestRun {
   void sendPhaseResult() {
     const char *phase = (step_ == TestStep::Rest) ? "REST"
                         : (step_ == TestStep::HoldFlex) ? "FLEX" : "EXT";
-    const float validS = (step_ == TestStep::Rest) ? (float)kTestRestS
-                                                   : (float)(kTestHoldS - kTestDiscardS);
+    const float validS = (float)(stepLengthS() - kTestDiscardS);  // 30 - 2 = 28 s
     char msg[64];
     stats_.format(msg, sizeof(msg), phase, validS);
     ble_.sendTestResult(msg);

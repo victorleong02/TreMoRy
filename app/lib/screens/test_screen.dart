@@ -24,6 +24,11 @@ class TestScreen extends StatefulWidget {
 // (title, instruction, countdown label) for each step.
 // Positions and joint (elbow assumed) are TBC with the clinic.
 const _stepInfo = {
+  TestStep.gotoRest: (
+    'Get ready',
+    'Sit comfortably and relax the arm. The rest measurement starts after the countdown.',
+    'to get ready'
+  ),
   TestStep.rest: ('Rest', 'Rest the forearm. Keep the arm relaxed and still.', 'remaining'),
   TestStep.gotoFlex: (
     'Move to flexion',
@@ -147,9 +152,12 @@ class _TestScreenState extends State<TestScreen> {
               const Text('The device guides the patient with beeps, '
                   'so they do not need to watch the screen.'),
               const SizedBox(height: 8),
-              const _InstructionRow('1', 'Rest', '10 s, arm relaxed'),
-              const _InstructionRow('2', 'Flexion hold', '5 s to move into position, then 10 s hold'),
-              const _InstructionRow('3', 'Extension hold', '5 s to move into position, then 10 s hold'),
+              const _InstructionRow('1', 'Rest', '5 s to get ready, then 30 s, arm relaxed'),
+              const _InstructionRow('2', 'Flexion hold', '5 s to move into position, then 30 s hold'),
+              const _InstructionRow('3', 'Extension hold', '5 s to move into position, then 30 s hold'),
+              const SizedBox(height: 4),
+              Text('Total about 1 min 45 s. The first 2 s of each phase are not analysed.',
+                  style: theme.textTheme.labelSmall),
               const SizedBox(height: 8),
               Text('Joint and positions: elbow assumed, to be confirmed with the clinic.',
                   style: theme.textTheme.labelSmall),
@@ -178,16 +186,17 @@ class _TestScreenState extends State<TestScreen> {
     final theme = Theme.of(context);
     final step = _status.step ?? TestStep.rest;
     final info = _stepInfo[step]!;
-    final stepNumber = step.index; // 0..5
+    final stepNumber = step.index; // 0..6 (6 = done)
     final isHold = step == TestStep.holdFlex || step == TestStep.holdExt;
-    final isGoto = step == TestStep.gotoFlex || step == TestStep.gotoExt;
+    final isGoto =
+        step == TestStep.gotoRest || step == TestStep.gotoFlex || step == TestStep.gotoExt;
     final waiting = isGoto && _status.secondsLeft == 0; // move time over, arm not there yet
     final live = _live;
 
     return [
-      LinearProgressIndicator(value: stepNumber / 5),
+      LinearProgressIndicator(value: stepNumber / 6),
       const SizedBox(height: 6),
-      Text('Step ${stepNumber < 5 ? stepNumber + 1 : 5} of 5', style: theme.textTheme.labelMedium),
+      Text('Step ${stepNumber < 6 ? stepNumber + 1 : 6} of 6', style: theme.textTheme.labelMedium),
       const SizedBox(height: 16),
       Card(
         color: isHold ? theme.colorScheme.primaryContainer : null,

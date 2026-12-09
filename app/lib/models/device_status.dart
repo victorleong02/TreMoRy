@@ -3,8 +3,8 @@
 
 enum DeviceState { idle, monitoring, test }
 
-/// Test steps in the order the device runs them.
-enum TestStep { rest, gotoFlex, holdFlex, gotoExt, holdExt, done }
+/// Test steps in the order the device runs them (protocol v2: GOTO_REST first).
+enum TestStep { gotoRest, rest, gotoFlex, holdFlex, gotoExt, holdExt, done }
 
 class DeviceStatus {
   final DeviceState state;
@@ -39,6 +39,7 @@ class DeviceStatus {
   }
 
   static TestStep _parseStep(String s) => switch (s) {
+        'GOTO_REST' => TestStep.gotoRest,
         'REST' => TestStep.rest,
         'GOTO_FLEX' => TestStep.gotoFlex,
         'HOLD_FLEX' => TestStep.holdFlex,

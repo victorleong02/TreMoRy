@@ -6,8 +6,8 @@
 constexpr uint32_t kSerialBaud = 921600;  // must match monitor_speed and capture_serial.py
 
 // ---- Versions (sent in the BLE INFO message) ----
-constexpr int kProtocolVersion = 1;                // docs/ble_protocol.md
-constexpr const char *kFirmwareVersion = "0.5.0";
+constexpr int kProtocolVersion = 2;     // docs/ble_protocol.md (v2: GOTO_REST step)
+constexpr const char *kFirmwareVersion = "0.6.0";
 
 // ---- Serial output ----
 // false: readable log (state changes, R messages)   true: raw CSV + F lines for capture_serial.py
@@ -58,11 +58,11 @@ constexpr uint16_t kSensorI2cTimeoutMs = 5;  // a stuck bus can never block samp
 constexpr int kSensorFailLimit = 10;         // 10 failed reads in a row (0.1 s) -> E,SENSOR
 
 
-// ---- Test mode (docs/ble_protocol.md section 9, all TBC with the clinic) ----
-constexpr uint32_t kTestRestS = 10;            // rest baseline
-constexpr uint32_t kTestHoldS = 10;            // each hold
-constexpr uint32_t kTestDiscardS = 2;          // settling time ignored at the start of each hold
-constexpr uint32_t kTestMoveS = 5;             // move time shown as a countdown in GOTO steps
+// ---- Test mode (docs/ble_protocol.md section 9, timings from the clinic 9 Dec 2026) ----
+constexpr uint32_t kTestRestS = 30;            // rest baseline (clinic, 9 Dec 2026)
+constexpr uint32_t kTestHoldS = 30;            // each hold (clinic, 9 Dec 2026)
+constexpr uint32_t kTestDiscardS = 2;          // settling time ignored at the start of every measured phase
+constexpr uint32_t kTestMoveS = 5;             // "get ready" countdown in GOTO steps (clinic, 9 Dec 2026)
 constexpr uint32_t kTestPostureTimeoutS = 15;  // from the start of a GOTO step
 constexpr bool kStubPostureNeverReached = false;  // true = bench test of E,POSTURE_TIMEOUT (until F6)
 

@@ -1,6 +1,6 @@
 # TreMoRy BLE Protocol
 
-Version: **1** (draft, 2 Dec 2026)
+Version: **2** (9 Dec 2026). v2 = new first test step `GOTO_REST`; test phases 30 s (clinic request).
 Firmware (ESP32, NimBLE) and app (Flutter, flutter_blue_plus) MUST both follow this file.
 Any change here = bump the version number and update both sides.
 
@@ -87,20 +87,23 @@ E,<code>
 
 Test steps, in order:
 
-| Step | Meaning | Buzzer cue (TBC) |
+| Step | Meaning | Buzzer cue |
 |---|---|---|
-| `REST` | Rest baseline, arm relaxed | 1 beep at start |
-| `GOTO_FLEX` | Waiting for the arm to reach the flexion posture (tilt check) | 2 beeps |
-| `HOLD_FLEX` | Holding flexion | 1 long beep when the hold starts |
-| `GOTO_EXT` | Waiting for the arm to reach the extension posture | 2 beeps |
-| `HOLD_EXT` | Holding extension | 1 long beep when the hold starts |
+| `GOTO_REST` | 5 s get-ready countdown before the rest phase | 2 short beeps |
+| `REST` | Rest baseline, arm relaxed (30 s) | 1 long beep at start |
+| `GOTO_FLEX` | 5 s countdown to move into flexion, then waits for the posture (tilt check) | 2 short beeps |
+| `HOLD_FLEX` | Holding flexion (30 s) | 1 long beep at start |
+| `GOTO_EXT` | 5 s countdown to move into extension, then waits for the posture | 2 short beeps |
+| `HOLD_EXT` | Holding extension (30 s) | 1 long beep at start |
 | `DONE` | Test finished, all results sent | 3 beeps |
 
+Rule for the patient: 2 short beeps = get ready, 1 long beep = measuring starts, 3 beeps = done.
+
 `seconds_left` = seconds left in the current step.
-For GOTO steps: seconds left of the 5 s move time. When it reaches 0 the hold starts as soon as
-the posture is confirmed; while waiting, the device keeps sending `seconds_left` = 0.
-If the posture is not reached 15 s after the GOTO step began, the device sends `E,POSTURE_TIMEOUT`.
-After `DONE` the device returns to IDLE and sends `S,IDLE`.
+For GOTO steps: seconds left of the 5 s countdown. `GOTO_REST` then starts REST at once.
+`GOTO_FLEX` / `GOTO_EXT` start the hold as soon as the posture is confirmed; while waiting, the
+device keeps sending `seconds_left` = 0.
+If the posture is not reached 15 s after a GOTO_FLEX / GOTO_EXT step began, the device sends `E,POSTURE_TIMEOUT`.
 
 Error codes:
 
@@ -126,9 +129,9 @@ H,<phase>,<mean_freq_hz>,<rms_acc_mg>,<peak_power>,<stability_pct>,<valid_s>
 | rms_acc_mg | 1 decimal | milli-g | Mean RMS over the analysed part |
 | peak_power | 1 decimal | arbitrary units | Mean spectral peak height (same formula as `tremor.py`) |
 | stability_pct | 1 decimal | % | Coefficient of variation of window RMS (std / mean x 100). Lower = steadier |
-| valid_s | 1 decimal | s | Seconds actually analysed (hold minus discarded settling time) |
+| valid_s | 1 decimal | s | Seconds actually analysed (phase minus the first 2 s of settling; 28.0 with 30 s phases) |
 
-Example: `H,FLEX,5.12,41.7,20.3,8.4,8.0`
+Example: `H,FLEX,5.12,41.7,20.3,8.4,28.0`
 
 ## 8. INFO (type `I`)
 
@@ -138,35 +141,33 @@ I,<protocol_version>,<firmware_version>,<sensor>,<battery_mv>
 
 | Field | Values |
 |---|---|
-| protocol_version | `1` |
-| firmware_version | e.g. `0.1.0` |
+| protocol_version | `2` |
+| firmware_version | e.g. `0.6.0` |
 | sensor | `MPU6050`, `MPU6500`, `SIM` (simulated signal, set by `kForceSimSensor` for bench tests), `NONE` (no sensor found) |
-| battery_mv | millivolts, or `-1` if not measured |
-
 | battery_mv | millivolts, or `-1` if not measured |
 
 `NONE` = no sensor found at start-up; `START_MON` then answers `E,SENSOR`. If the sensor stops
 answering during a session, the device sends `E,SENSOR`, returns to IDLE and needs a reset.
 
-Example: `I,1,0.1.0,SIM,-1`
+Example: `I,2,0.6.0,MPU6050,-1`
 
-## 9. Test timing (TBC with clinic)
+## 9. Test timing (clinic, 9 Dec 2026)
 
 | Parameter | Value |
 |---|---|
-| Rest baseline | 10 s |
-| Hold duration | 10 s each |
-| Discarded settling time | first 2 s of each hold |
-| Move time (GOTO steps) | 5 s, shown as a countdown |
-| Posture timeout | 15 s from the start of a GOTO step |
-| Posture tilt thresholds | TBC (measured once the sensor arrives) |
-| Joint moved | Elbow assumed, TBC with clinic |
+| Get-ready countdown (GOTO steps) | 5 s before each phase |
+| Rest baseline | 30 s |
+| Hold duration | 30 s each |
+| Discarded settling time | first 2 s of every phase (28 s analysed) |
+| Posture timeout | 15 s from the start of GOTO_FLEX / GOTO_EXT |
+| Posture tilt thresholds | TBC (sensor position: wrist, joint TBC) |
+| Total test time | about 1 min 45 s |
 
 ## 10. Example session
 
 ```
 phone connects, requests MTU, subscribes to LIVE, STATUS, TEST_RESULT
-phone reads INFO        <- I,1,0.1.0,SIM,-1
+phone reads INFO        <- I,2,0.6.0,MPU6050,-1
 phone reads STATUS      <- S,IDLE
 phone writes START_MON
                         <- S,MON
@@ -174,14 +175,15 @@ phone writes START_MON
                         <- R,1,13000,5.08,34.5,7.9,96,1,0   (every 0.5 s)
 phone writes STOP       <- S,IDLE
 phone writes START_TEST
-                        <- S,TEST,REST,10 ... S,TEST,REST,1
-                        <- H,REST,4.20,3.1,0.1,12.0,10.0
-                        <- S,TEST,GOTO_FLEX,5
-                        <- S,TEST,HOLD_FLEX,10 ... S,TEST,HOLD_FLEX,1
-                        <- H,FLEX,5.12,41.7,20.3,8.4,8.0
-                        <- S,TEST,GOTO_EXT,5
-                        <- S,TEST,HOLD_EXT,10 ... S,TEST,HOLD_EXT,1
-                        <- H,EXT,5.30,38.2,18.9,9.1,8.0
+                        <- S,TEST,GOTO_REST,5 ... S,TEST,GOTO_REST,1
+                        <- S,TEST,REST,30 ... S,TEST,REST,1
+                        <- H,REST,4.20,3.1,0.1,12.0,28.0
+                        <- S,TEST,GOTO_FLEX,5 ... S,TEST,GOTO_FLEX,1
+                        <- S,TEST,HOLD_FLEX,30 ... S,TEST,HOLD_FLEX,1
+                        <- H,FLEX,5.12,41.7,20.3,8.4,28.0
+                        <- S,TEST,GOTO_EXT,5 ... S,TEST,GOTO_EXT,1
+                        <- S,TEST,HOLD_EXT,30 ... S,TEST,HOLD_EXT,1
+                        <- H,EXT,5.30,38.2,18.9,9.1,28.0
                         <- S,TEST,DONE,0
                         <- S,IDLE
 ```
