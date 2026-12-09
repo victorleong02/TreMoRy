@@ -8,6 +8,7 @@ import '../models/phase_result.dart';
 import '../models/tremor_result.dart';
 import 'results_screen.dart';
 import '../data/history_repository.dart';
+import '../utils/format.dart';
 
 /// Posture-hold test. The DEVICE runs the sequence and gives buzzer cues;
 /// this screen only starts it and shows progress from the S messages.
@@ -228,6 +229,8 @@ class _TestScreenState extends State<TestScreen> {
           ),
         ],
       ),
+      const SizedBox(height: 4),
+      Text(mgNote, style: Theme.of(context).textTheme.labelSmall),
       const SizedBox(height: 12),
       _PhaseChecklist(phases: _phases),
       const SizedBox(height: 20),

@@ -20,3 +20,7 @@ String formatClock(Duration d) {
   final s = d.inSeconds % 60;
   return h > 0 ? '$h:${_two(m)}:${_two(s)}' : '${_two(m)}:${_two(s)}';
 }
+
+/// Shown wherever amplitudes in mg appear (clinic request, 9 Dec 2026).
+const mgNote = 'mg = milli-g: thousandths of Earth\'s gravity '
+    '(1 mg = 0.00981 m/s²). Not milligrams.';

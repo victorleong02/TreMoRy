@@ -118,13 +118,15 @@ class _MonitoringDetailScreenState extends State<MonitoringDetailScreen> {
           child: _SessionChart(spots: freqSpots, maxX: lastX, maxY: 15, color: theme.colorScheme.primary),
         ),
         const SizedBox(height: 20),
-        Text('Amplitude (mg), whole session', style: theme.textTheme.titleSmall),
+        Text('Amplitude (mg = milli-g), whole session', style: theme.textTheme.titleSmall),
         const SizedBox(height: 8),
         SizedBox(
           height: 180,
           child: _SessionChart(spots: ampSpots, maxX: lastX, maxY: ampMax, color: theme.colorScheme.tertiary),
         ),
         const SizedBox(height: 12),
+        Text(mgNote, style: theme.textTheme.labelSmall),
+        const SizedBox(height: 4),
         Text('Monitoring prototype, not a diagnostic device.', style: theme.textTheme.labelSmall),
       ],
     );

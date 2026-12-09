@@ -1,0 +1,16 @@
+{
+  "folders": [
+    { "path": ".", "name": "TreMoRy" },
+    { "path": "firmware" },
+    { "path": "app" }
+  ],
+  "extensions": {
+    "recommendations": [
+      "Dart-Code.flutter",
+      "Dart-Code.dart-code",
+      "platformio.platformio-ide",
+      "ms-vscode.cpptools",
+      "ms-python.python"
+    ]
+  }
+}

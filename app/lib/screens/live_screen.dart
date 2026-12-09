@@ -192,7 +192,7 @@ class _LiveScreenState extends State<LiveScreen> {
             crossAxisCount: 2,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            childAspectRatio: 1.9,
+            childAspectRatio: 1.6,
             mainAxisSpacing: 8,
             crossAxisSpacing: 8,
             children: [
@@ -208,22 +208,12 @@ class _LiveScreenState extends State<LiveScreen> {
                 label: 'Amplitude (RMS)',
                 value: r == null ? '--' : r.rmsAccMg.toStringAsFixed(0),
                 unit: 'mg',
-              ),
-              _ValueCard(
-                label: 'Tremor band power',
-                value: r == null ? '--' : '${r.bandPct}',
-                unit: '%',
-              ),
-              _ValueCard(
-                label: 'Severity',
-                value: (r == null || r.severity == 0) ? '--' : '${r.severity}',
-                unit: '/ 10',
-                caption: (r != null && r.severity == 0)
-                    ? 'not calibrated'
-                    : null,
+                caption: 'milli-g',
               ),
             ],
           ),
+          const SizedBox(height: 4),
+          Text(mgNote, style: theme.textTheme.labelSmall),
           const SizedBox(height: 12),
           Card(
             child: Padding(
@@ -236,6 +226,10 @@ class _LiveScreenState extends State<LiveScreen> {
                     value: '$tremorPct %',
                   ),
                   _SessionStat(label: 'Episodes', value: '$_episodes'),
+                  _SessionStat(
+                    label: 'Band power',
+                    value: r == null ? '--' : '${r.bandPct} %',
+                  ),
                   _SessionStat(label: 'Lost msgs', value: '$_lost'),
                 ],
               ),
@@ -257,7 +251,7 @@ class _LiveScreenState extends State<LiveScreen> {
             ),
           ),
           const SizedBox(height: 20),
-          Text('Amplitude (mg), last 30 s', style: theme.textTheme.titleSmall),
+          Text('Amplitude (mg = milli-g), last 30 s', style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
           SizedBox(
             height: 180,

@@ -38,7 +38,7 @@ Future<Uint8List> testReportPdf({
   final rows = <List<String>>[
     ['', 'Rest', 'Flexion', 'Extension'],
     ['Frequency (Hz)', ...cols.map(freq)],
-    ['Amplitude (mg)', ...cols.map((c) => fmt(c?.rmsAccMg, 1))],
+    ['Amplitude (mg = milli-g)', ...cols.map((c) => fmt(c?.rmsAccMg, 1))],
     ['Peak power', ...cols.map((c) => fmt(c?.peakPower, 1))],
     ['Stability (%)', ...cols.map((c) => fmt(c?.stabilityPct, 1))],
     ['Analysed (s)', ...cols.map((c) => fmt(c?.validS, 1))],
