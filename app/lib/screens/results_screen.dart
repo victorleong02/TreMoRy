@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../ai/ai_summary_card.dart';
+import '../ai/summary_prompt.dart';
 import '../data/history_repository.dart';
 import '../models/phase_result.dart';
 import '../utils/format.dart';
@@ -8,6 +10,7 @@ import '../utils/csv_export.dart';
 import '../data/pdf_share.dart';
 import '../utils/pdf_report.dart';
 import '../widgets/save_session_dialog.dart';
+
 
 /// Test results. If [history] is given (fresh test), a Save button is shown;
 /// when opened from the History tab it is left out.
@@ -156,6 +159,12 @@ class _ResultsScreenState extends State<ResultsScreen> {
               ),
             ),
           ),
+          const SizedBox(height: 12),
+
+          AiSummaryCard(
+            prompt: SummaryPromptBuilder.test(widget.phases),
+          ),
+
           const SizedBox(height: 12),
           Text(
             'Monitoring prototype, not a diagnostic device. '

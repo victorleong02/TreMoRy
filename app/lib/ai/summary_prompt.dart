@@ -1,0 +1,85 @@
+
+import '../models/phase_result.dart';
+import '../models/session_record.dart';
+
+class SummaryPromptBuilder {
+  static String monitoring(MonitoringSummary summary) {
+    final frequency = summary.medianFreqHz == null
+        ? 'Not available'
+        : '${summary.medianFreqHz!.toStringAsFixed(2)} Hz';
+
+    final meanAmplitude = summary.meanTremorRmsMg == null
+        ? 'Not available'
+        : '${summary.meanTremorRmsMg!.toStringAsFixed(1)} mg';
+
+    return '''
+Summarise these tremor monitoring measurements in simple English.
+
+Measurements:
+- Time with detected tremor: ${summary.percentTremor.toStringAsFixed(1)}%
+- Number of detected episodes: ${summary.episodes}
+- Median frequency during detected tremor: $frequency
+- Mean amplitude during detected tremor: $meanAmplitude
+- Maximum amplitude during the session: ${summary.maxRmsMg.toStringAsFixed(1)} mg
+- Total result windows: ${summary.windows}
+- Lost messages: ${summary.lost}
+
+Instructions:
+- Describe only the measurements provided.
+- If frequency or mean amplitude is not available, say it was not available.
+- Do not interpret missing values as zero.
+- Do not diagnose or grade any medical condition.
+- Do not make assumptions about the person's health.
+- Keep the summary short and easy to understand.
+''';
+  }
+
+  static String test(List<PhaseResult> phases) {
+    String phaseDetails(TestPhase phase) {
+      PhaseResult? result;
+
+      for (final item in phases) {
+        if (item.phase == phase) {
+          result = item;
+          break;
+        }
+      }
+
+      if (result == null) {
+        return '${phase.name}: No result available';
+      }
+
+      final frequency = result.hasTremorAmplitude
+          ? '${result.meanFreqHz.toStringAsFixed(2)} Hz'
+          : 'Not reported (amplitude below 15 mg)';
+
+      return '''
+${phase.name}:
+- Frequency: $frequency
+- Amplitude: ${result.rmsAccMg.toStringAsFixed(1)} mg
+- Peak power: ${result.peakPower.toStringAsFixed(1)}
+- Stability variation: ${result.stabilityPct.toStringAsFixed(1)}%
+- Analysed duration: ${result.validS.toStringAsFixed(1)} seconds''';
+    }
+
+    return '''
+Summarise these posture-hold test measurements in simple English.
+
+${phaseDetails(TestPhase.rest)}
+
+${phaseDetails(TestPhase.flex)}
+
+${phaseDetails(TestPhase.ext)}
+
+Instructions:
+- Compare the measured amplitude between Rest, Flexion and Extension.
+- Explain that a lower stability variation percentage means steadier amplitude.
+- Only describe frequency when amplitude is at least 15 mg.
+- Do not treat a frequency below the 15 mg threshold as tremor frequency.
+- Mention missing results if any.
+- Do not diagnose or grade any medical condition.
+- Do not make assumptions about the person's health.
+- Keep the summary short and easy to understand.
+''';
+  }
+}

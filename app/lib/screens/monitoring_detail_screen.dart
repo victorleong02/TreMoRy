@@ -1,6 +1,8 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
+import '../ai/ai_summary_card.dart';
+import '../ai/summary_prompt.dart';
 import '../data/history_repository.dart';
 import '../models/session_record.dart';
 import '../models/tremor_result.dart';
@@ -124,6 +126,12 @@ class _MonitoringDetailScreenState extends State<MonitoringDetailScreen> {
           height: 180,
           child: _SessionChart(spots: ampSpots, maxX: lastX, maxY: ampMax, color: theme.colorScheme.tertiary),
         ),
+                const SizedBox(height: 12),
+
+        AiSummaryCard(
+          prompt: SummaryPromptBuilder.monitoring(sum),
+        ),
+
         const SizedBox(height: 12),
         Text(mgNote, style: theme.textTheme.labelSmall),
         const SizedBox(height: 4),

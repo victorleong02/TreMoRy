@@ -42,6 +42,7 @@ dependencies:
   path_provider: ^2.1.6
   flutter_blue_plus: ^2.3.16
   pdf: ^3.13.1
+  http: ^1.7.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
