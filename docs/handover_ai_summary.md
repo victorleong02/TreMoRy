@@ -164,3 +164,28 @@ A secure backend and appropriate privacy review are recommended before productio
 Development branch: ai-summary
 
 The AI Summary feature should be reviewed and tested before merging into the main branch.
+
+## Physical Android Device Testing
+
+**Date:** 15 December 2026  
+**Device:** Xiaomi Android smartphone  
+**Build:** Release APK (52.6 MB)  
+**Mode:** Demo Mode
+
+| Test | Result |
+|---|---|
+| Release APK installation | Passed |
+| Live Monitoring | Passed |
+| Monitoring AI Summary | Passed |
+| Posture-Hold Test | Passed |
+| Test Results AI Summary | Passed |
+| History storage and retrieval | Passed |
+| CSV and PDF export | Passed |
+| Offline functionality | Passed |
+| AI Summary offline error handling | Passed |
+| Internet reconnection and AI recovery | Passed |
+| Real hardware and BLE integration | Pending |
+
+All software tests in Demo Mode were completed successfully on a physical Android device. Real hardware testing is scheduled for 16 December 2026 with Victor.
+
+The release APK is intended for personal testing only because the API key is embedded at build time. The API key and APK must not be committed to GitHub.
