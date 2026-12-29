@@ -4,6 +4,7 @@ import '../ai/ai_summary_card.dart';
 import '../ai/summary_prompt.dart';
 import '../data/history_repository.dart';
 import '../models/phase_result.dart';
+import '../models/test_kind.dart';
 import '../utils/format.dart';
 import '../data/csv_share.dart';
 import '../utils/csv_export.dart';
@@ -35,6 +36,9 @@ class ResultsScreen extends StatefulWidget {
 class _ResultsScreenState extends State<ResultsScreen> {
   bool _saved = false;
   late String _label = widget.label;
+  late final TestKind _kind = TestKind.of(widget.phases);
+  // Used in the CSV and PDF file names
+  String get _fileKind => _kind == TestKind.cup ? 'cup_test' : 'test';
 
   PhaseResult? _get(TestPhase phase) {
     for (final p in widget.phases) {
@@ -68,7 +72,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
     Future<void> _export() async {
     try {
       await shareCsv(
-        fileName: csvFileName(label: _label, startedAt: widget.testedAt, kind: 'test'),
+        fileName: csvFileName(label: _label, startedAt: widget.testedAt, kind: _fileKind),
         content: testCsv(testedAt: widget.testedAt, label: _label, phases: widget.phases),
       );
     } catch (e) {
@@ -85,7 +89,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
         label: _label,
         phases: widget.phases,
       );
-      final name = csvFileName(label: _label, startedAt: widget.testedAt, kind: 'test')
+      final name = csvFileName(label: _label, startedAt: widget.testedAt, kind: _fileKind)
           .replaceAll(RegExp(r'\.csv$'), '.pdf');
       await sharePdf(fileName: name, bytes: bytes);
     } catch (e) {
@@ -98,22 +102,20 @@ class _ResultsScreenState extends State<ResultsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final rest = _get(TestPhase.rest);
-    final flex = _get(TestPhase.flex);
-    final ext = _get(TestPhase.ext);
-    final cols = [rest, flex, ext];
+    final cols = _kind.phases.map(_get).toList();
+    final base = cols.first; // rest or empty hand
 
     String fmt(double? v, int decimals) => v == null ? '--' : v.toStringAsFixed(decimals);
-    String ratio(PhaseResult? p) => (p == null || rest == null || rest.rmsAccMg <= 0)
+    String ratio(PhaseResult? p) => (p == null || base == null || base.rmsAccMg <= 0)
         ? '--'
-        : '${(p.rmsAccMg / rest.rmsAccMg).toStringAsFixed(1)} x rest';
+        : '${(p.rmsAccMg / base.rmsAccMg).toStringAsFixed(1)} x ${_kind.baseline}';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Test results')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('Posture-hold test', style: theme.textTheme.titleLarge),
+          Text(_kind.title, style: theme.textTheme.titleLarge),
           Text(formatDateTime(widget.testedAt) +
               (_label.isEmpty ? '' : '   Volunteer $_label')),
           const SizedBox(height: 16),
@@ -121,10 +123,10 @@ class _ResultsScreenState extends State<ResultsScreen> {
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Table(
-                columnWidths: const {0: FlexColumnWidth(1.6)},
+                columnWidths: const {0: FlexColumnWidth(1.05)},
                 defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                 children: [
-                  _row(theme, ['', 'Rest', 'Flexion', 'Extension'], header: true),
+                  _row(theme, ['', ..._kind.phases.map((p) => p.label)], header: true),
                   _row(theme, [
                     'Frequency (Hz)',
                     ...cols.map((c) => (c == null || !c.hasTremorAmplitude)
@@ -146,10 +148,10 @@ class _ResultsScreenState extends State<ResultsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Compared with rest', style: theme.textTheme.titleMedium),
+                  Text('Compared with ${_kind.baseline}', style: theme.textTheme.titleMedium),
                   const SizedBox(height: 8),
-                  Text('Flexion amplitude: ${ratio(flex)}'),
-                  Text('Extension amplitude: ${ratio(ext)}'),
+                  for (var i = 1; i < cols.length; i++)
+                    Text('${_kind.phases[i].label} amplitude: ${ratio(cols[i])}'),
                   const SizedBox(height: 8),
                   Text('Stability: a lower % means a steadier tremor amplitude during the hold.',
                       style: theme.textTheme.labelSmall),                     
@@ -167,8 +169,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
 
           const SizedBox(height: 12),
           Text(
-            'Monitoring prototype, not a diagnostic device. '
-            'Rest frequency is only meaningful if tremor is present at rest.',
+            'Monitoring prototype, not a diagnostic device. ${_kind.note}',
             style: theme.textTheme.labelSmall,
           ),
           const SizedBox(height: 20),

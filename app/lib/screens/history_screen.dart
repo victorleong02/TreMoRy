@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/history_repository.dart';
 import '../models/session_record.dart';
+import '../models/test_kind.dart';
 import '../utils/format.dart';
 import 'monitoring_detail_screen.dart';
 import 'results_screen.dart';
@@ -105,7 +106,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         final isMonitoring = s.kind == SessionKind.monitoring;
         final title = isMonitoring
             ? 'Monitoring, ${formatDuration(s.duration)}'
-            : 'Posture-hold test';
+            : (s.kind == SessionKind.cupTest ? TestKind.cup : TestKind.posture).title;
         final subtitle = formatDateTime(s.startedAt) + (s.label.isEmpty ? '' : '   ${s.label}');
 
         return Dismissible(
@@ -123,7 +124,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
             widget.history.deleteSession(s.id);
           },
           child: ListTile(
-            leading: Icon(isMonitoring ? Icons.monitor_heart : Icons.assignment),
+            leading: Icon(isMonitoring
+                ? Icons.monitor_heart
+                : (s.kind == SessionKind.cupTest ? Icons.local_cafe : Icons.assignment)),
             title: Text(title),
             subtitle: Text(subtitle),
             trailing: const Icon(Icons.chevron_right),

@@ -89,6 +89,7 @@ static void handleCommand(Command cmd, uint32_t n) {
   switch (cmd) {
     case Command::StartMon:
     case Command::StartTest:
+    case Command::StartCup:
       if (state != DeviceState::Idle) {
         ble.sendError("BUSY");    // protocol: only allowed in IDLE
       } else if (!sensorOk) {
@@ -101,7 +102,7 @@ static void handleCommand(Command cmd, uint32_t n) {
         liveSeq = 0;
         sessionStartN = n;
         setState(DeviceState::Test);
-        test.start(n);
+        test.start(n, cmd == Command::StartCup ? TestKind::Cup : TestKind::Posture);
       }
       break;
     case Command::Stop:

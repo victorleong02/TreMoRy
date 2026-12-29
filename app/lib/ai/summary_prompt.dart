@@ -1,6 +1,7 @@
 
 import '../models/phase_result.dart';
 import '../models/session_record.dart';
+import '../models/test_kind.dart';
 
 class SummaryPromptBuilder {
   static String monitoring(MonitoringSummary summary) {
@@ -63,17 +64,26 @@ ${phase.name}:
 - Analysed duration: ${result.validS.toStringAsFixed(0)} seconds''';
     }
 
+    final kind = TestKind.of(phases);
+    final intro = kind == TestKind.cup
+        ? '''
+Summarise these cup-holding test measurements in simple English.
+The three phases use the same arm:
+- empty: hand held as if holding a cup, but without a cup
+- cup: holding a cup in front of the body
+- mouth: holding the cup near the mouth, without drinking'''
+        : 'Summarise these posture-hold test measurements in simple English.';
+    final compare = kind == TestKind.cup
+        ? '- Compare the measured amplitude with the cup (cup, mouth) against the empty hand.'
+        : '- Compare the measured amplitude between Rest, Flexion and Extension.';
+
     return '''
-Summarise these posture-hold test measurements in simple English.
+$intro
 
-${phaseDetails(TestPhase.rest)}
-
-${phaseDetails(TestPhase.flex)}
-
-${phaseDetails(TestPhase.ext)}
+${kind.phases.map(phaseDetails).join('\n\n')}
 
 Instructions:
-- Compare the measured amplitude between Rest, Flexion and Extension.
+$compare
 - Explain that a lower stability variation percentage means steadier amplitude.
 - Only describe frequency when amplitude is at least 15 mg.
 - Do not treat a frequency below the 15 mg threshold as tremor frequency.

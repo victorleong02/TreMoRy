@@ -6,8 +6,8 @@
 constexpr uint32_t kSerialBaud = 921600;  // must match monitor_speed and capture_serial.py
 
 // ---- Versions (sent in the BLE INFO message) ----
-constexpr int kProtocolVersion = 2;     // docs/ble_protocol.md (v2: GOTO_REST step)
-constexpr const char *kFirmwareVersion = "0.6.0";
+constexpr int kProtocolVersion = 3;     // docs/ble_protocol.md (v3: Cup test)
+constexpr const char *kFirmwareVersion = "0.7.0";
 
 // ---- Serial output ----
 // false: readable log (state changes, R messages)   true: raw CSV + F lines for capture_serial.py
@@ -63,6 +63,7 @@ constexpr uint32_t kTestRestS = 30;            // rest baseline (clinic, 9 Dec 2
 constexpr uint32_t kTestHoldS = 30;            // each hold (clinic, 9 Dec 2026)
 constexpr uint32_t kTestDiscardS = 2;          // settling time ignored at the start of every measured phase
 constexpr uint32_t kTestMoveS = 5;             // "get ready" countdown in GOTO steps (clinic, 9 Dec 2026)
+constexpr uint32_t kCupMoveS = 10;             // Cup test: longer break between holds, so the arm can rest (TBC with the doctor)
 constexpr uint32_t kTestPostureTimeoutS = 15;  // from the start of a GOTO step
 constexpr bool kStubPostureNeverReached = false;  // true = bench test of E,POSTURE_TIMEOUT (until F6)
 

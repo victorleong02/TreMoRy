@@ -13,6 +13,7 @@ abstract class TremorSource {
 
   Future<void> startMonitoring();        // START_MON
   Future<void> startTest();              // START_TEST
+  Future<void> startCupTest();           // START_CUP
   Future<void> stop();                   // STOP
   void dispose();
 }

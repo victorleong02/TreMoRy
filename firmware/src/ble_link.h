@@ -8,7 +8,7 @@
 #include "config.h"
 
 // Commands from the phone (plus one event: the phone disconnected)
-enum class Command : uint8_t { StartMon, StartTest, Stop, Beep, Unknown, Disconnected };
+enum class Command : uint8_t { StartMon, StartTest, StartCup, Stop, Beep, Unknown, Disconnected };
 
 namespace uuid {
 constexpr const char *kService    = "b6f20001-3c8a-4e5d-9f17-2a4c6e8d0b31";
@@ -111,6 +111,7 @@ class BleLink : public NimBLEServerCallbacks, public NimBLECharacteristicCallbac
     Command cmd = Command::Unknown;
     if (text == "START_MON") cmd = Command::StartMon;
     else if (text == "START_TEST") cmd = Command::StartTest;
+    else if (text == "START_CUP") cmd = Command::StartCup;
     else if (text == "STOP") cmd = Command::Stop;
     else if (text == "BEEP") cmd = Command::Beep;
 

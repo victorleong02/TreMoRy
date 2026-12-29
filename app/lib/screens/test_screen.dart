@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/tremor_source.dart';
 import '../models/device_status.dart';
 import '../models/phase_result.dart';
+import '../models/test_kind.dart';
 import '../models/tremor_result.dart';
 import 'results_screen.dart';
 import '../data/history_repository.dart';
@@ -42,12 +43,35 @@ const _stepInfo = {
     'to move into position'
   ),
   TestStep.holdExt: ('Hold extension', 'Hold the arm still in extension.', 'remaining'),
+  TestStep.gotoEmpty: (
+    'Get ready',
+    'Bend the elbow and hold the hand as if holding a cup, but without the cup.',
+    'to get ready'
+  ),
+  TestStep.holdEmpty: ('Empty hand', 'Hold the hand still, without the cup.', 'remaining'),
+  TestStep.gotoCup: (
+    'Pick up the cup',
+    'Rest the arm for a moment, then pick up the empty cup by the handle.',
+    'to rest and pick up the cup'
+  ),
+  TestStep.holdCup: ('Hold the cup', 'Hold the cup still in front of the body.', 'remaining'),
+  TestStep.gotoMouth: (
+    'Move to the mouth',
+    'Rest the arm for a moment, then lift the cup near the mouth.',
+    'to rest and lift the cup'
+  ),
+  TestStep.holdMouth: (
+    'Cup near the mouth',
+    'Hold the cup still near the mouth. Do not drink.',
+    'remaining'
+  ),
   TestStep.done: ('Test complete', 'Results are ready.', ''),
 };
 
 class _TestScreenState extends State<TestScreen> {
   final List<StreamSubscription> _subs = [];
   late DeviceStatus _status;
+  TestKind _kind = TestKind.posture; // chosen with the buttons at the top
   TremorResult? _live;
   final List<PhaseResult> _phases = [];
   DateTime? _startedAt;
@@ -96,7 +120,12 @@ class _TestScreenState extends State<TestScreen> {
       _abortReason = null;
       _startedAt = DateTime.now();
     });
-    await widget.source.startTest(); // device replies E,BUSY if monitoring is running
+    // The device replies E,BUSY if monitoring is running
+    if (_kind == TestKind.cup) {
+      await widget.source.startCupTest();
+    } else {
+      await widget.source.startTest();
+    }
   }
 
   void _openResults() {
@@ -141,32 +170,62 @@ class _TestScreenState extends State<TestScreen> {
             ),
           ),
         ),
+      SegmentedButton<TestKind>(
+        segments: const [
+          ButtonSegment(
+            value: TestKind.posture,
+            icon: Icon(Icons.accessibility_new),
+            label: Text('Flexion/ext.'),
+          ),
+          ButtonSegment(
+            value: TestKind.cup,
+            icon: Icon(Icons.local_cafe),
+            label: Text('Cup'),
+          ),
+        ],
+        selected: {_kind},
+        onSelectionChanged: (s) => setState(() => _kind = s.first),
+      ),
+      const SizedBox(height: 12),
       Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Posture-hold test', style: theme.textTheme.titleLarge),
+              Text(_kind.title, style: theme.textTheme.titleLarge),
               const SizedBox(height: 8),
               const Text('The device guides the patient with beeps, '
                   'so they do not need to watch the screen.'),
               const SizedBox(height: 8),
-              const _InstructionRow('1', 'Rest', '5 s to get ready, then 30 s, arm relaxed'),
-              const _InstructionRow('2', 'Flexion hold', '5 s to move into position, then 30 s hold'),
-              const _InstructionRow('3', 'Extension hold', '5 s to move into position, then 30 s hold'),
-              const SizedBox(height: 4),
-              Text('Total about 1 min 45 s. The first 2 s of each phase are not analysed.',
-                  style: theme.textTheme.labelSmall),
-              const SizedBox(height: 8),
-              Text('Joint and positions: elbow assumed, to be confirmed with the clinic.',
-                  style: theme.textTheme.labelSmall),
+              if (_kind == TestKind.posture) ...[
+                const _InstructionRow('1', 'Rest', '5 s to get ready, then 30 s, arm relaxed'),
+                const _InstructionRow('2', 'Flexion hold', '5 s to move into position, then 30 s hold'),
+                const _InstructionRow('3', 'Extension hold', '5 s to move into position, then 30 s hold'),
+                const SizedBox(height: 4),
+                Text('Total about 1 min 45 s. The first 2 s of each phase are not analysed.',
+                    style: theme.textTheme.labelSmall),
+                const SizedBox(height: 8),
+                Text('Joint and positions: elbow assumed, to be confirmed with the clinic.',
+                    style: theme.textTheme.labelSmall),
+              ] else ...[
+                const _InstructionRow('1', 'Empty hand', '10 s to get ready, then 30 s without the cup'),
+                const _InstructionRow('2', 'Cup in front', '10 s to rest and pick it up, then 30 s hold'),
+                const _InstructionRow('3', 'Cup near mouth', '10 s to rest and lift it, then 30 s hold'),
+                const SizedBox(height: 4),
+                Text('Total 2 min. The first 2 s of each phase are not analysed.',
+                    style: theme.textTheme.labelSmall),
+                const SizedBox(height: 8),
+                Text('Use an empty cup, held by the handle. Use the same cup every time. '
+                    'Sit at a table and stop if the grip feels unsafe.',
+                    style: theme.textTheme.labelSmall),
+              ],
             ],
           ),
         ),
       ),
       const SizedBox(height: 16),
-      if (_phases.length == 3 && _abortReason == null) ...[
+      if (_phases.length == 3 && _abortReason == null && TestKind.of(_phases) == _kind) ...[
         OutlinedButton.icon(
           onPressed: _openResults,
           icon: const Icon(Icons.table_chart_outlined),
@@ -186,10 +245,10 @@ class _TestScreenState extends State<TestScreen> {
     final theme = Theme.of(context);
     final step = _status.step ?? TestStep.rest;
     final info = _stepInfo[step]!;
-    final stepNumber = step.index; // 0..6 (6 = done)
-    final isHold = step == TestStep.holdFlex || step == TestStep.holdExt;
-    final isGoto =
-        step == TestStep.gotoRest || step == TestStep.gotoFlex || step == TestStep.gotoExt;
+    final index = _kind.steps.indexOf(step);
+    final stepNumber = index < 0 ? 6 : index; // 0..6 (6 = done)
+    final isHold = step.name.startsWith('hold');
+    final isGoto = step.name.startsWith('goto');
     final waiting = isGoto && _status.secondsLeft == 0; // move time over, arm not there yet
     final live = _live;
 
@@ -241,7 +300,7 @@ class _TestScreenState extends State<TestScreen> {
       const SizedBox(height: 4),
       Text(mgNote, style: Theme.of(context).textTheme.labelSmall),
       const SizedBox(height: 12),
-      _PhaseChecklist(phases: _phases),
+      _PhaseChecklist(kind: _kind, phases: _phases),
       const SizedBox(height: 20),
       OutlinedButton.icon(
         onPressed: () => widget.source.stop(),
@@ -294,17 +353,17 @@ class _MiniValue extends StatelessWidget {
 }
 
 class _PhaseChecklist extends StatelessWidget {
+  final TestKind kind;
   final List<PhaseResult> phases;
-  const _PhaseChecklist({required this.phases});
+  const _PhaseChecklist({required this.kind, required this.phases});
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    const labels = {TestPhase.rest: 'Rest', TestPhase.flex: 'Flexion', TestPhase.ext: 'Extension'};
     return Card(
       child: Column(
         children: [
-          for (final phase in TestPhase.values)
+          for (final phase in kind.phases)
             Builder(builder: (context) {
               PhaseResult? done;
               for (final p in phases) {
@@ -316,7 +375,7 @@ class _PhaseChecklist extends StatelessWidget {
                   done != null ? Icons.check_circle : Icons.radio_button_unchecked,
                   color: done != null ? scheme.primary : scheme.outline,
                 ),
-                title: Text(labels[phase]!),
+                title: Text(phase.label),
                 trailing: done != null ? Text('${done.rmsAccMg.toStringAsFixed(1)} mg') : null,
               );
             }),

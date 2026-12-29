@@ -38,7 +38,7 @@ class MockTremorSource implements TremorSource {
   // 'shown'  = countdown shown to the user
   // 'actual' = seconds before the mock moves on to the next step
   // GOTO steps: 5 s move time; the mock's "arm" is in position when it ends.
-  static const _steps = [
+  static const _postureSteps = [
     _MockStep('GOTO_REST', 5, 5),
     _MockStep('REST', 30, 30),
     _MockStep('GOTO_FLEX', 5, 5),
@@ -46,6 +46,15 @@ class MockTremorSource implements TremorSource {
     _MockStep('GOTO_EXT', 5, 5),
     _MockStep('HOLD_EXT', 30, 30),
   ];
+  static const _cupSteps = [
+    _MockStep('GOTO_EMPTY', 10, 10),
+    _MockStep('HOLD_EMPTY', 30, 30),
+    _MockStep('GOTO_CUP', 10, 10),
+    _MockStep('HOLD_CUP', 30, 30),
+    _MockStep('GOTO_MOUTH', 10, 10),
+    _MockStep('HOLD_MOUTH', 30, 30),
+  ];
+  List<_MockStep> _steps = _postureSteps; // the test that is running
 
   /// Give up if the posture is not reached this long after a GOTO step began.
   static const _postureTimeoutS = 15;
@@ -65,6 +74,8 @@ class MockTremorSource implements TremorSource {
   Future<void> startMonitoring() async => _command('START_MON');
   @override
   Future<void> startTest() async => _command('START_TEST');
+  @override
+  Future<void> startCupTest() async => _command('START_CUP');
   @override
   Future<void> stop() async => _command('STOP');
 
@@ -90,10 +101,12 @@ class MockTremorSource implements TremorSource {
         _send('S,MON');
         _startTimer();
       case 'START_TEST':
+      case 'START_CUP':
         if (_current.state != DeviceState.idle) {
           _send('E,BUSY');
           return;
         }
+        _steps = cmd == 'START_CUP' ? _cupSteps : _postureSteps;
         _stepIndex = 0;
         _stepTicks = 0;
         _send('S,TEST,${_steps[0].name},${_steps[0].shown}');
@@ -130,8 +143,8 @@ class MockTremorSource implements TremorSource {
     if (_stepTicks % 2 != 0) return; // act once per second
     final elapsed = _stepTicks ~/ 2;
 
-    final isGoto = step.name.startsWith('GOTO');
-    final timingOut = isGoto && step.name != 'GOTO_REST' && simulatePostureTimeout;
+    final timingOut = simulatePostureTimeout &&
+        (step.name == 'GOTO_FLEX' || step.name == 'GOTO_EXT');
     final finishAt = timingOut ? _postureTimeoutS : step.actual;
 
     if (elapsed < finishAt) {
@@ -150,6 +163,9 @@ class MockTremorSource implements TremorSource {
     if (step.name == 'REST') _send(_phaseLine('REST'));
     if (step.name == 'HOLD_FLEX') _send(_phaseLine('FLEX'));
     if (step.name == 'HOLD_EXT') _send(_phaseLine('EXT'));
+    if (step.name == 'HOLD_EMPTY') _send(_phaseLine('EMPTY'));
+    if (step.name == 'HOLD_CUP') _send(_phaseLine('CUP'));
+    if (step.name == 'HOLD_MOUTH') _send(_phaseLine('MOUTH'));
 
     _stepIndex++;
     _stepTicks = 0;
@@ -194,6 +210,10 @@ class MockTremorSource implements TremorSource {
     final (f, rms, peak, stab, valid) = switch (phase) {
       'REST' => (4.20 + _jitter(0.5), 3.1 + _jitter(0.2), 0.1, 12.0 + _jitter(2), 28.0),
       'FLEX' => (5.08 + _jitter(0.05), 34.5 + _jitter(1.0), 20.3 + _jitter(1.0), 8.4 + _jitter(1), 28.0),
+      // Cup test: invented demo values, not measurements
+      'EMPTY' => (5.08 + _jitter(0.05), 22.0 + _jitter(1.0), 12.0 + _jitter(1.0), 9.5 + _jitter(1), 28.0),
+      'CUP' => (5.05 + _jitter(0.05), 31.0 + _jitter(1.0), 18.0 + _jitter(1.0), 9.0 + _jitter(1), 28.0),
+      'MOUTH' => (5.02 + _jitter(0.05), 38.0 + _jitter(1.0), 23.0 + _jitter(1.0), 10.0 + _jitter(1), 28.0),
       _ => (5.10 + _jitter(0.05), 31.8 + _jitter(1.0), 18.9 + _jitter(1.0), 9.1 + _jitter(1), 28.0),
     };
     return 'H,$phase,${f.toStringAsFixed(2)},${rms.toStringAsFixed(1)},'

@@ -137,11 +137,19 @@ class HistoryRepository {
 
   Future<List<SessionRecord>> listSessions() async {
     final db = await _database();
-    final rows = await db.query('sessions', orderBy: 'started_at DESC');
+    // Both tests are stored as kind 'test'; a cup test is one that has a 'cup' phase.
+    // So the database layout stays the same and old sessions keep working.
+    final rows = await db.rawQuery('''
+      SELECT s.*, EXISTS(
+        SELECT 1 FROM phase_results p WHERE p.session_id = s.id AND p.phase = 'cup'
+      ) AS is_cup
+      FROM sessions s ORDER BY s.started_at DESC''');
     return rows
         .map((row) => SessionRecord(
               id: row['id'] as int,
-              kind: SessionKind.values.byName(row['kind'] as String),
+              kind: row['is_cup'] == 1
+                  ? SessionKind.cupTest
+                  : SessionKind.values.byName(row['kind'] as String),
               startedAt: DateTime.fromMillisecondsSinceEpoch(row['started_at'] as int),
               endedAt: DateTime.fromMillisecondsSinceEpoch(row['ended_at'] as int),
               label: row['label'] as String,

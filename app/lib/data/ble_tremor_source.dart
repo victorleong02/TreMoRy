@@ -83,6 +83,8 @@ class BleTremorSource implements TremorSource {
   @override
   Future<void> startTest() => _send('START_TEST');
   @override
+  Future<void> startCupTest() => _send('START_CUP');
+  @override
   Future<void> stop() => _send('STOP');
 
   @override

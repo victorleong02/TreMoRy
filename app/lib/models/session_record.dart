@@ -1,6 +1,6 @@
 import 'tremor_result.dart';
 
-enum SessionKind { monitoring, test }
+enum SessionKind { monitoring, test, cupTest }
 
 /// One saved session (one row of the `sessions` table).
 class SessionRecord {

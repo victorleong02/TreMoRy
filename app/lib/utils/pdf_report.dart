@@ -4,9 +4,10 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../models/phase_result.dart';
+import '../models/test_kind.dart';
 import 'format.dart';
 
-/// Builds the one-page posture-hold test report as PDF bytes.
+/// Builds the one-page report of either test as PDF bytes.
 /// Pure function (no files, no sharing), like csv_export.dart.
 /// Uses the PDF's built-in Helvetica font, so the text is plain ASCII only
 /// (write "x" not a times sign, "-" not a long dash).
@@ -22,21 +23,20 @@ Future<Uint8List> testReportPdf({
     return null;
   }
 
-  final rest = get(TestPhase.rest);
-  final flex = get(TestPhase.flex);
-  final ext = get(TestPhase.ext);
-  final cols = [rest, flex, ext];
+  final kind = TestKind.of(phases);
+  final cols = kind.phases.map(get).toList();
+  final base = cols.first; // rest or empty hand
 
   // Same rules as the results screen
   String fmt(double? v, int decimals) => v == null ? '--' : v.toStringAsFixed(decimals);
   String freq(PhaseResult? p) =>
       (p == null || !p.hasTremorAmplitude) ? '--' : p.meanFreqHz.toStringAsFixed(2);
-  String ratio(PhaseResult? p) => (p == null || rest == null || rest.rmsAccMg <= 0)
+  String ratio(PhaseResult? p) => (p == null || base == null || base.rmsAccMg <= 0)
       ? '--'
-      : '${(p.rmsAccMg / rest.rmsAccMg).toStringAsFixed(1)} x rest';
+      : '${(p.rmsAccMg / base.rmsAccMg).toStringAsFixed(1)} x ${kind.baseline}';
 
   final rows = <List<String>>[
-    ['', 'Rest', 'Flexion', 'Extension'],
+    ['', ...kind.phases.map((p) => p.label)],
     ['Frequency (Hz)', ...cols.map(freq)],
     ['Amplitude (mg = milli-g)', ...cols.map((c) => fmt(c?.rmsAccMg, 1))],
     ['Peak power', ...cols.map((c) => fmt(c?.peakPower, 1))],
@@ -56,7 +56,7 @@ Future<Uint8List> testReportPdf({
       build: (context) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          pw.Text('TremorTrack - posture-hold test report',
+          pw.Text('TremorTrack - ${kind.title} report',
               style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
           pw.SizedBox(height: 8),
           pw.Text('Date: ${formatDateTime(testedAt)}'),
@@ -64,15 +64,15 @@ Future<Uint8List> testReportPdf({
           pw.SizedBox(height: 16),
           _table(rows),
           pw.SizedBox(height: 16),
-          pw.Text('Compared with rest', style: bold),
+          pw.Text('Compared with ${kind.baseline}', style: bold),
           pw.SizedBox(height: 4),
-          pw.Text('Flexion amplitude: ${ratio(flex)}'),
-          pw.Text('Extension amplitude: ${ratio(ext)}'),
+          for (var i = 1; i < cols.length; i++)
+            pw.Text('${kind.phases[i].label} amplitude: ${ratio(cols[i])}'),
           pw.SizedBox(height: 16),
           pw.Text('Notes', style: bold),
           pw.SizedBox(height: 4),
-          pw.Text('- Test: rest 30 s, flexion hold 30 s, extension hold 30 s, each after a '
-              '5 s get-ready countdown. The first 2 s of each phase are not analysed (settling).',
+          pw.Text('- Test: ${kind.method} '
+              'The first 2 s of each phase are not analysed (settling).',
               style: small),
           pw.Text('- Frequency is shown as -- when the amplitude is below '
               '${PhaseResult.minTremorMg.toStringAsFixed(0)} mg (no measurable tremor).', style: small),
@@ -80,7 +80,7 @@ Future<Uint8List> testReportPdf({
               'in milli-g (1 mg = 0.00981 m/s2).', style: small),
           pw.Text('- Stability: variation of the amplitude during the hold; '
               'a lower % means a steadier tremor.', style: small),
-          pw.Text('- Rest frequency is only meaningful if tremor is present at rest.', style: small),
+          pw.Text('- ${kind.note}', style: small),
           pw.Spacer(),
           pw.Divider(color: PdfColors.grey400),
           pw.Text('TreMoRy monitoring prototype (USM capstone). Not a diagnostic device.',

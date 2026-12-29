@@ -195,6 +195,12 @@ class Display {
     else if (!strcmp(label, "HOLD_FLEX")) label = "HOLD FLEX";
     else if (!strcmp(label, "GOTO_EXT")) label = "MOVE TO EXT";
     else if (!strcmp(label, "HOLD_EXT")) label = "HOLD EXT";
+    else if (!strcmp(label, "GOTO_EMPTY")) label = "GET READY";
+    else if (!strcmp(label, "HOLD_EMPTY")) label = "EMPTY HAND";
+    else if (!strcmp(label, "GOTO_CUP")) label = "PICK UP CUP";
+    else if (!strcmp(label, "HOLD_CUP")) label = "HOLD CUP";
+    else if (!strcmp(label, "GOTO_MOUTH")) label = "MOVE TO MOUTH";
+    else if (!strcmp(label, "HOLD_MOUTH")) label = "NEAR MOUTH";
     u8g2_.setFont(u8g2_font_9x15B_tf);
     drawCentered(28, label);
 

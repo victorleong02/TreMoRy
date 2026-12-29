@@ -3,8 +3,12 @@
 
 enum DeviceState { idle, monitoring, test }
 
-/// Test steps in the order the device runs them (protocol v2: GOTO_REST first).
-enum TestStep { gotoRest, rest, gotoFlex, holdFlex, gotoExt, holdExt, done }
+/// Steps of both tests (protocol v3). The order of each test is in test_kind.dart.
+enum TestStep {
+  gotoRest, rest, gotoFlex, holdFlex, gotoExt, holdExt, // flexion/extension test
+  gotoEmpty, holdEmpty, gotoCup, holdCup, gotoMouth, holdMouth, // cup test
+  done,
+}
 
 class DeviceStatus {
   final DeviceState state;
@@ -45,6 +49,12 @@ class DeviceStatus {
         'HOLD_FLEX' => TestStep.holdFlex,
         'GOTO_EXT' => TestStep.gotoExt,
         'HOLD_EXT' => TestStep.holdExt,
+        'GOTO_EMPTY' => TestStep.gotoEmpty,
+        'HOLD_EMPTY' => TestStep.holdEmpty,
+        'GOTO_CUP' => TestStep.gotoCup,
+        'HOLD_CUP' => TestStep.holdCup,
+        'GOTO_MOUTH' => TestStep.gotoMouth,
+        'HOLD_MOUTH' => TestStep.holdMouth,
         'DONE' => TestStep.done,
         _ => throw FormatException('Unknown test step', s),
       };

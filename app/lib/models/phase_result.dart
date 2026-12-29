@@ -2,7 +2,18 @@
 ///   `H,<phase>,<mean_freq_hz>,<rms_acc_mg>,<peak_power>,<stability_pct>,<valid_s>`
 ///   e.g. `H,FLEX,5.12,41.7,20.3,8.4,8.0`
 
-enum TestPhase { rest, flex, ext }
+enum TestPhase {
+  rest('Rest'),
+  flex('Flexion'),
+  ext('Extension'),
+  // Cup test (protocol v3)
+  empty('Empty hand'),
+  cup('Cup in front'),
+  mouth('Cup near mouth');
+
+  const TestPhase(this.label);
+  final String label;
+}
 
 class PhaseResult {
   final TestPhase phase;
@@ -35,6 +46,9 @@ class PhaseResult {
       'REST' => TestPhase.rest,
       'FLEX' => TestPhase.flex,
       'EXT' => TestPhase.ext,
+      'EMPTY' => TestPhase.empty,
+      'CUP' => TestPhase.cup,
+      'MOUTH' => TestPhase.mouth,
       _ => throw FormatException('Unknown phase', line),
     };
     return PhaseResult(
@@ -47,9 +61,5 @@ class PhaseResult {
     );
   }
 
-  String get label => switch (phase) {
-        TestPhase.rest => 'Rest',
-        TestPhase.flex => 'Flexion',
-        TestPhase.ext => 'Extension',
-      };
+  String get label => phase.label;
 }

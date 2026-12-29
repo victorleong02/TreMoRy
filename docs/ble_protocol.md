@@ -1,6 +1,7 @@
 # TreMoRy BLE Protocol
 
-Version: **2** (9 Dec 2026). v2 = new first test step `GOTO_REST`; test phases 30 s (clinic request).
+Version: **3** (30 Dec 2026). v3 = new Cup test (`START_CUP`), requested by the IPPT doctor.
+v2 (9 Dec 2026) = new first test step `GOTO_REST`; test phases 30 s (clinic request).
 Firmware (ESP32, NimBLE) and app (Flutter, flutter_blue_plus) MUST both follow this file.
 Any change here = bump the version number and update both sides.
 
@@ -65,7 +66,8 @@ Plain uppercase text, written with response.
 | Command | Allowed in state | Effect |
 |---|---|---|
 | `START_MON` | IDLE | Start continuous monitoring -> state MON |
-| `START_TEST` | IDLE | Start posture-hold test -> state TEST |
+| `START_TEST` | IDLE | Start flexion/extension test -> state TEST |
+| `START_CUP` | IDLE | Start Cup test -> state TEST |
 | `STOP` | any | Stop monitoring or abort test -> state IDLE |
 | `BEEP` | any | Short buzzer beep (hardware check) |
 
@@ -85,7 +87,7 @@ S,TEST,<step>,<seconds_left>
 E,<code>
 ```
 
-Test steps, in order:
+Flexion/extension test (`START_TEST`), steps in order:
 
 | Step | Meaning | Buzzer cue |
 |---|---|---|
@@ -97,10 +99,23 @@ Test steps, in order:
 | `HOLD_EXT` | Holding extension (30 s) | 1 long beep at start |
 | `DONE` | Test finished, all results sent | 3 beeps |
 
+Cup test (`START_CUP`), steps in order. There is no posture check in this test:
+
+| Step | Meaning | Buzzer cue |
+|---|---|---|
+| `GOTO_EMPTY` | 10 s to get ready, elbow bent, no cup | 2 short beeps |
+| `HOLD_EMPTY` | Hold the empty hand still, for comparison (30 s) | 1 long beep at start |
+| `GOTO_CUP` | 10 s to rest, then pick up the empty cup by the handle | 2 short beeps |
+| `HOLD_CUP` | Hold the cup still in front of the body (30 s) | 1 long beep at start |
+| `GOTO_MOUTH` | 10 s to rest, then lift the cup near the mouth | 2 short beeps |
+| `HOLD_MOUTH` | Hold the cup still near the mouth, no drinking (30 s) | 1 long beep at start |
+| `DONE` | Test finished, all results sent | 3 beeps |
+
 Rule for the patient: 2 short beeps = get ready, 1 long beep = measuring starts, 3 beeps = done.
 
 `seconds_left` = seconds left in the current step.
-For GOTO steps: seconds left of the 5 s countdown. `GOTO_REST` then starts REST at once.
+For GOTO steps: seconds left of the countdown (5 s, or 10 s in the Cup test). `GOTO_REST` and all
+Cup test GOTO steps then start the next phase at once.
 `GOTO_FLEX` / `GOTO_EXT` start the hold as soon as the posture is confirmed; while waiting, the
 device keeps sending `seconds_left` = 0.
 If the posture is not reached 15 s after a GOTO_FLEX / GOTO_EXT step began, the device sends `E,POSTURE_TIMEOUT`.
@@ -116,7 +131,8 @@ Error codes:
 
 ## 7. TEST_RESULT: result of each phase (type `H`)
 
-Sent once at the end of REST, HOLD_FLEX and HOLD_EXT.
+Sent once at the end of each measured phase: REST, HOLD_FLEX, HOLD_EXT, or in the Cup test
+HOLD_EMPTY, HOLD_CUP, HOLD_MOUTH.
 
 ```
 H,<phase>,<mean_freq_hz>,<rms_acc_mg>,<peak_power>,<stability_pct>,<valid_s>
@@ -124,7 +140,7 @@ H,<phase>,<mean_freq_hz>,<rms_acc_mg>,<peak_power>,<stability_pct>,<valid_s>
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| phase | text | `REST`, `FLEX`, `EXT` | Which phase |
+| phase | text | `REST`, `FLEX`, `EXT`, or `EMPTY`, `CUP`, `MOUTH` | Which phase |
 | mean_freq_hz | 2 decimals | Hz | Mean dominant frequency over the analysed part |
 | rms_acc_mg | 1 decimal | milli-g | Mean RMS over the analysed part |
 | peak_power | 1 decimal | arbitrary units | Mean spectral peak height (same formula as `tremor.py`) |
@@ -141,17 +157,19 @@ I,<protocol_version>,<firmware_version>,<sensor>,<battery_mv>
 
 | Field | Values |
 |---|---|
-| protocol_version | `2` |
-| firmware_version | e.g. `0.6.0` |
+| protocol_version | `3` |
+| firmware_version | e.g. `0.7.0` |
 | sensor | `MPU6050`, `MPU6500`, `SIM` (simulated signal, set by `kForceSimSensor` for bench tests), `NONE` (no sensor found) |
 | battery_mv | millivolts, or `-1` if not measured |
 
 `NONE` = no sensor found at start-up; `START_MON` then answers `E,SENSOR`. If the sensor stops
 answering during a session, the device sends `E,SENSOR`, returns to IDLE and needs a reset.
 
-Example: `I,2,0.6.0,MPU6050,-1`
+Example: `I,3,0.7.0,MPU6050,-1`
 
-## 9. Test timing (clinic, 9 Dec 2026)
+## 9. Test timing
+
+Flexion/extension test (clinic, 9 Dec 2026):
 
 | Parameter | Value |
 |---|---|
@@ -163,11 +181,21 @@ Example: `I,2,0.6.0,MPU6050,-1`
 | Posture tilt thresholds | TBC (sensor position: wrist, joint TBC) |
 | Total test time | about 1 min 45 s |
 
+Cup test (team decision, 30 Dec 2026; positions to be confirmed with the doctor):
+
+| Parameter | Value |
+|---|---|
+| Countdown before each phase | 10 s (time to rest and pick up the cup) |
+| Hold duration | 30 s each |
+| Discarded settling time | first 2 s of every phase (28 s analysed) |
+| Posture check | none |
+| Total test time | 2 min |
+
 ## 10. Example session
 
 ```
 phone connects, requests MTU, subscribes to LIVE, STATUS, TEST_RESULT
-phone reads INFO        <- I,2,0.6.0,MPU6050,-1
+phone reads INFO        <- I,3,0.7.0,MPU6050,-1
 phone reads STATUS      <- S,IDLE
 phone writes START_MON
                         <- S,MON
@@ -184,6 +212,13 @@ phone writes START_TEST
                         <- S,TEST,GOTO_EXT,5 ... S,TEST,GOTO_EXT,1
                         <- S,TEST,HOLD_EXT,30 ... S,TEST,HOLD_EXT,1
                         <- H,EXT,5.30,38.2,18.9,9.1,28.0
+                        <- S,TEST,DONE,0
+                        <- S,IDLE
+phone writes START_CUP
+                        <- S,TEST,GOTO_EMPTY,10 ... S,TEST,GOTO_EMPTY,1
+                        <- S,TEST,HOLD_EMPTY,30 ... S,TEST,HOLD_EMPTY,1
+                        <- H,EMPTY,5.02,20.0,12.0,9.5,28.0
+                        ... then GOTO_CUP, HOLD_CUP, H,CUP and GOTO_MOUTH, HOLD_MOUTH, H,MOUTH
                         <- S,TEST,DONE,0
                         <- S,IDLE
 ```
