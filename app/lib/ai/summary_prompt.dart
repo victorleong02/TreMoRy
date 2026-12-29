@@ -59,7 +59,8 @@ ${phase.name}:
 - Amplitude: ${result.rmsAccMg.toStringAsFixed(1)} mg
 - Peak power: ${result.peakPower.toStringAsFixed(1)}
 - Stability variation: ${result.stabilityPct.toStringAsFixed(1)}%
-- Analysed duration: ${result.validS.toStringAsFixed(1)} seconds''';
+- Phase length: ${(result.validS + 2).toStringAsFixed(0)} seconds (the first 2 seconds are settling time and are not analysed)
+- Analysed duration: ${result.validS.toStringAsFixed(0)} seconds''';
     }
 
     return '''
@@ -77,6 +78,7 @@ Instructions:
 - Only describe frequency when amplitude is at least 15 mg.
 - Do not treat a frequency below the 15 mg threshold as tremor frequency.
 - Mention missing results if any.
+- If you mention duration, say each phase lasted 30 seconds and the last 28 seconds were analysed.
 - Do not diagnose or grade any medical condition.
 - Do not make assumptions about the person's health.
 - Keep the summary short and easy to understand.
