@@ -107,6 +107,20 @@ class _LiveScreenState extends State<LiveScreen> {
     if (list.length > _maxPoints) list.removeAt(0);
   }
 
+  /// Top of the amplitude graph: the first step that fits the last 30 s.
+  /// Fixed steps, so the scale does not jump at every new result.
+  double _ampScale() {
+    double peak = 0;
+    for (final p in _ampHistory) {
+      final y = p.y;
+      if (y != null && y > peak) peak = y;
+    }
+    for (final step in const [100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0]) {
+      if (peak <= step) return step;
+    }
+    return 10000;
+  }
+
   /// Elapsed time = now minus the moment Start was pressed.
   /// Calculated from the clock each second rather than counting ticks,
   /// so it stays correct even if a timer tick is late.
@@ -258,7 +272,7 @@ class _LiveScreenState extends State<LiveScreen> {
             child: _HistoryChart(
               points: _ampHistory,
               maxPoints: _maxPoints,
-              maxY: 100,
+              maxY: _ampScale(),
               color: theme.colorScheme.tertiary,
             ),
           ),
@@ -401,6 +415,7 @@ class _HistoryChart extends StatelessWidget {
         maxX: minX + maxPoints,
         minY: 0,
         maxY: maxY,
+        clipData: const FlClipData.all(), // never draw outside the box
         lineBarsData: [
           LineChartBarData(
             spots: spots,
@@ -415,7 +430,7 @@ class _HistoryChart extends StatelessWidget {
           rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
           bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
           leftTitles: AxisTitles(
-            sideTitles: SideTitles(showTitles: true, reservedSize: 36),
+            sideTitles: SideTitles(showTitles: true, reservedSize: 44),
           ),
         ),
       ),
