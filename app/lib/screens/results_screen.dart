@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../ai/ai_summary_card.dart';
-import '../ai/summary_prompt.dart';
 import '../data/history_repository.dart';
 import '../models/phase_result.dart';
 import '../models/test_kind.dart';
@@ -163,11 +161,6 @@ class _ResultsScreenState extends State<ResultsScreen> {
           ),
           const SizedBox(height: 12),
 
-          AiSummaryCard(
-            prompt: SummaryPromptBuilder.test(widget.phases),
-          ),
-
-          const SizedBox(height: 12),
           Text(
             'Monitoring prototype, not a diagnostic device. ${_kind.note}',
             style: theme.textTheme.labelSmall,

@@ -2,7 +2,7 @@ import 'device_status.dart';
 import 'phase_result.dart';
 
 /// The two guided tests. Everything that differs between them is described here,
-/// so the screens, PDF and AI summary share the same code.
+/// so the screens and the PDF share the same code.
 enum TestKind {
   posture(
     title: 'Flexion/extension test',
