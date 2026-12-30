@@ -10,15 +10,15 @@ Save this file as `CLAUDE.md` in the project root so it loads every session.
 
 ## 1. Context and constraints
 
-- **Status:** proposal submitted 13 Nov 2026 (do not rewrite it). Now building the prototype.
-- **Deadline:** final demo and report around **9 Jan 2027**. As of 1 Dec 2026, about 5.5 weeks remain.
+- **Status:** proposal submitted 13 Nov 2026 (do not rewrite it). Prototype built; code freeze 4 Jan 2027.
+- **Deadlines:** design competition **6 Jan 2027**; individual presentation 4-8 Jan; report, minutes and
+  logbook **8 Jan 2027**.
 - **Budget:** RM300 for the prototype.
 - **End users:** physiotherapists at the Rehabilitation Clinic, Pusat Kanser Tun Abdullah
   Ahmad Badawi, USM (Dr Syamimi, Mr Akasyah, Mr Chin). They agreed to the direction.
 - **Framing:** a *monitoring prototype*, NOT a diagnostic device.
 - **Ethics:** use healthy student volunteers only (real patient data likely needs ethics approval).
-- **Team:** Victor Leong Yue Soon (Lead, Software), Liong Jin Fu (PCB, Wiring), Mohamad Zaim Bin Mohd Zu (AI Integration), 
-  Sajidah Binti Afaq Ahmed (Administration), Muhammad Faizulhakim Bin Mohd Faizam (Enclosure)
+- **Team:** Victor Leong Yue Soon (Lead, Software), Liong Jin Fu (PCB, Wiring), Mohamad Zaim Bin Mohd Zu (AI Integration), Sajidah Binti Afaq Ahmed (Administration), Muhammad Faizulhakim Bin Mohd Faizam (Enclosure)
 
 ## 2. What the device does
 
@@ -26,19 +26,25 @@ Save this file as `CLAUDE.md` in the project root so it loads every session.
 - One sensor at the wrist detects tremor; live results shown in the app.
 - Outputs: dominant frequency (Hz), amplitude (RMS, mg = milli-g), tremor-band power fraction,
   % time with tremor, episode count. No severity scale (clinic, 9 Dec 2026: the doctor interprets).
-- Planned: short AI summary of the numbers in the app (Zaim), describing, not diagnosing.
 
-**Function 2: Test mode (standardised posture-hold assessment, not a "stress test")**
+**Function 2: Flexion/extension test (standardised posture-hold assessment, not a "stress test")**
 - Sequence (clinic, 9 Dec 2026): 5 s get ready, rest 30 s, 5 s get ready, flexion hold 30 s,
   5 s get ready, extension hold 30 s (about 1 min 45 s).
 - Buzzer cues: 2 short = get ready, 1 long = measuring starts, 3 = done.
-- Use accelerometer tilt to confirm the arm reached the target posture before the hold timer starts
-  (F6, still a stub: needs the joint and the final sensor position).
+- The physiotherapist confirms the arm position. Automatic posture check by tilt (F6) is a stub that
+  always passes: future work, do not add before the demo.
 - Discard the first 2 s of each phase as settling time (28 s analysed).
 - Per hold: mean frequency, RMS, peak power, stability (variation of RMS).
 - App shows a results screen, then PDF export.
 - Confirm with the clinic which joint is moved (elbow assumed; a wrist movement would not be
   seen properly by a forearm sensor).
+
+**Function 3: Cup test (requested by the IPPT Bertam doctor, Dec 2026; separate from Function 2)**
+- Sequence: 10 s get ready, empty hand 30 s, 10 s break, cup in front 30 s, 10 s break, cup near the
+  mouth 30 s (2 min). No drinking, no posture check. Same buzzer cues, first 2 s discarded.
+- Results per hold as in Function 2, compared with the empty hand. No score.
+- Cup: ordinary empty porcelain mug, held by the handle, same mug every time; record its weight.
+- The sensor measures the wrist, not the cup. Positions, mug and hand: to be confirmed with the doctor.
 
 ## 3. Hardware (current decisions)
 
@@ -112,7 +118,7 @@ Install CH340 or CP210x driver if no COM port appears. Use a data USB cable.
 3. Band-pass about **3-12 Hz** (tremor band; voluntary movement is below ~3 Hz).
 4. Hann window, FFT on a **2.5-5 s sliding window**.
 5. Features: dominant frequency, RMS of band-passed accel plus gyro RMS, tremor-band power
-   fraction, severity 1-10 (calibrated later with volunteers).
+   fraction (no severity scale).
 6. Send results to the phone at **1-2 Hz** over BLE.
 7. OLED redraws must never block sampling (use a separate task or low update rate).
 
@@ -156,11 +162,14 @@ Install CH340 or CP210x driver if no COM port appears. Use a data USB cable.
    RMS mg, TREMOR badge, phone state / timer), TEST step + countdown, messages, sensor error.
    Live values also in IDLE, so it works without a phone (demo backup). Still to do: battery voltage reading (optional divider into GPIO36 or GPIO39, TBC).
 
+   Cup test done 30 Dec 2026 (v0.7.0, protocol v3): `START_CUP`; `test_mode.h` is now table-driven
+   (one step table per test); checked on the device and with the app.
+
 ## 6. BLE (replaces Wi-Fi/MQTT from the proposal)
 
 Reason: lower power, simpler pairing, no router or internet needed in a clinic.
 
-**Full specification: `docs/ble_protocol.md` (version 2, 9 Dec 2026).** Firmware and app
+**Full specification: `docs/ble_protocol.md` (version 3, 30 Dec 2026).** Firmware and app
 must both follow that file. Any change there = bump the protocol version and update both sides.
 
 Summary:
@@ -172,7 +181,7 @@ Summary:
   - LIVE (notify): live result `R,...` at 2 Hz while monitoring or testing
   - TEST_RESULT (notify, read): result of each test phase `H,...`
   - STATUS (notify, read): state, test step and countdown, errors `S,...` / `E,...`
-  - COMMAND (write): `START_MON`, `START_TEST`, `STOP`, `BEEP`
+  - COMMAND (write): `START_MON`, `START_TEST`, `START_CUP`, `STOP`, `BEEP`
   - INFO (read): protocol/firmware version, sensor type (`MPU6050`/`MPU6500`/`SIM`/`NONE`), battery
 - Format: ASCII text, comma-separated, type letter first, max 60 bytes per message.
   App must request MTU >= 64 (firmware prefers 247).
@@ -181,7 +190,7 @@ Summary:
 - App shows "--" for frequency when the tremor flag is 0.
 - On disconnect the device stops and returns to IDLE.
 - Test timing (clinic, 9 Dec 2026): get ready 5 s before each phase, rest 30 s, holds 30 s,
-  discard 2 s, posture timeout 15 s.
+  discard 2 s, posture timeout 15 s (posture check not active). Cup test: 10 s before each phase.
 
 ## 7. App (Flutter, Android)
 
@@ -198,8 +207,13 @@ Share sheet. PDF export done 5 Dec 2026 (one A4 page: results table, ratios vs r
 tested on the emulator in demo mode, also from History).
 Keep it simple for physiotherapists and caregivers.
 9 Dec 2026: severity removed from the UI; every mg labelled milli-g (`mgNote` in utils/format.dart);
-test mode v2. Handed over to Zaim for the AI summary: see docs/handover_app.md (rules: app works
-offline, AI describes and never grades, no token in git, branch ai-summary + pull request).
+test mode v2. AI summary (Zaim, Groq API) built and tested, then removed 30 Dec 2026 on a doctor's
+advice: last version = Git tag `with-ai-summary`. The app is fully offline: no internet permission, no API key.
+30 Dec 2026: Cup test added (`lib/models/test_kind.dart` describes both tests; screens and PDF use it);
+"Posture-hold test" renamed "Flexion/extension test". Live amplitude graph scales to the signal.
+Saved-session charts: gaps up to 4 s joined with a grey dashed line, single detections shown as dots.
+Last version without the Cup test = Git tag `before-cup-test`.
+Install: `flutter run --release`. App and firmware must have the same protocol version.
 Real BLE done 4 Dec 2026 (tested on OPPO CPH2343, Android 13): connect screen (scan TreMoRy-*,
 INFO, Open / Disconnect, Demo mode = mock), BleTremorSource, disconnect -> IDLE + save offer.
 
@@ -240,7 +254,7 @@ TreMoRy/
   firmware/   PlatformIO project
   app/        Flutter project (flutter create app)
   analysis/   Python scripts, CSV logs
-  hardware/   KiCad schematic, wiring diagrams
+  hardware/   KiCad schematic and PCB, enclosure (3D files)
   docs/       ble_protocol.md, report notes, photos
 ```
 Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` files as appropriate.
@@ -273,8 +287,10 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
 - Known proposal errors (do not fix in proposal, just be aware): cost table RM100.35 lists
   4 sensors, 1.3 inch OLED, AA batteries; Section 4.3 text mentions a PV panel from another project.
 - One sensor at the wrist instead of forearm + finger (team decision 9 Dec 2026; schematic rev 4).
-- No severity scale (the doctor interprets the values). Planned AI text summary that needs
-  internet; only that feature, everything else works offline.
+- No severity scale (the doctor interprets the values).
+- AI text summary built, tested and removed on a doctor's advice; the app works fully offline.
+- Cup test added at the request of the IPPT doctor (30 Dec 2026).
+- Automatic posture check left as future work.
 - Test phases 30 s with a 5 s get-ready countdown (IPPT doctor, 9 Dec 2026).
   
 
@@ -304,13 +320,15 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
 12. Exact sensor position at the wrist (watch position or back of the hand) and the joint for
     flexion/extension: decides whether the posture check (F6) can work. Then one tilt spot check
     in the enclosure and one rest recording at the wrist (recheck 15 mg).
-13. AI summary wording (describe, not grade) to be confirmed with the doctor.
+13. ~~AI summary wording~~ Feature removed 30 Dec 2026.
 14. PCB (Jin Fu), from schematic rev 4: keep D1 1N4148, decide on a battery divider (ADC1 pin) and
     a sensor connector J1 (only if the sensor sits in a separate housing), DevKit on female headers,
     outline agreed with the enclosure; order by mid-December; breadboard = demo backup.
-15. Enclosure (Faizul): OLED window, buzzer hole, USB-C, EN/BOOT pinholes, power switch, battery
+15. Enclosure (Faizul): v2 printed in white (`hardware/enclosure/v2`, M2 self-tapping screws). Requirements were: OLED window, buzzer hole, USB-C, EN/BOOT pinholes, power switch, battery
     door, strap slots, sensor fixed rigidly.
-16. Install the new release APK on the OPPO (protocol v2; an old app warns "expects protocol 1").
+16. ~~Install the new release APK~~ Done 30 Dec 2026 (firmware 0.7.0, protocol v3, both tests work).
+17. Still to measure: battery runtime; rest recording at the wrist (recheck 15 mg); 5-10 healthy
+    volunteers with both tests (repeatability); frequency check at 8-12 Hz if a motor is available.
 
 ## 13. How to work with me (rules for Claude Code)
 

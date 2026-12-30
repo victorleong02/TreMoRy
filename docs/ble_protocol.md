@@ -53,7 +53,7 @@ R,<seq>,<t_ms>,<freq_hz>,<rms_acc_mg>,<rms_gyro_dps>,<band_pct>,<tremor>,<severi
 | rms_gyro_dps | 1 decimal | deg/s | RMS of band-passed gyro (3-axis magnitude) |
 | band_pct | integer | 0-100 % | Tremor-band power / total power |
 | tremor | integer | 0 or 1 | 1 = tremor detected in this window |
-| severity | integer | 0-10 | 0 until severity is calibrated; after calibration 0 = no tremor, 1-10 = severity |
+| severity | integer | 0 | Reserved, always 0 (no severity scale: clinic, 9 Dec 2026) |
 
 Example: `R,152,76000,5.08,34.2,7.9,97,1,0`
 
@@ -93,9 +93,9 @@ Flexion/extension test (`START_TEST`), steps in order:
 |---|---|---|
 | `GOTO_REST` | 5 s get-ready countdown before the rest phase | 2 short beeps |
 | `REST` | Rest baseline, arm relaxed (30 s) | 1 long beep at start |
-| `GOTO_FLEX` | 5 s countdown to move into flexion, then waits for the posture (tilt check) | 2 short beeps |
+| `GOTO_FLEX` | 5 s countdown to move into flexion (posture check: see note below) | 2 short beeps |
 | `HOLD_FLEX` | Holding flexion (30 s) | 1 long beep at start |
-| `GOTO_EXT` | 5 s countdown to move into extension, then waits for the posture | 2 short beeps |
+| `GOTO_EXT` | 5 s countdown to move into extension (posture check: see note below) | 2 short beeps |
 | `HOLD_EXT` | Holding extension (30 s) | 1 long beep at start |
 | `DONE` | Test finished, all results sent | 3 beeps |
 
@@ -116,6 +116,10 @@ Rule for the patient: 2 short beeps = get ready, 1 long beep = measuring starts,
 `seconds_left` = seconds left in the current step.
 For GOTO steps: seconds left of the countdown (5 s, or 10 s in the Cup test). `GOTO_REST` and all
 Cup test GOTO steps then start the next phase at once.
+
+**Posture check: planned, not active in firmware 0.7.0.** The firmware always accepts the posture, so
+the hold starts right after the countdown and `E,POSTURE_TIMEOUT` is never sent. The physiotherapist
+confirms the arm position. The rules below apply once the check is added:
 `GOTO_FLEX` / `GOTO_EXT` start the hold as soon as the posture is confirmed; while waiting, the
 device keeps sending `seconds_left` = 0.
 If the posture is not reached 15 s after a GOTO_FLEX / GOTO_EXT step began, the device sends `E,POSTURE_TIMEOUT`.
@@ -127,7 +131,7 @@ Error codes:
 | `BUSY` | Command not allowed in the current state |
 | `UNKNOWN_CMD` | Command not recognised |
 | `SENSOR` | Sensor not found (answer to `START_MON`), or stopped responding during a session (device returns to IDLE, reset needed) |
-| `POSTURE_TIMEOUT` | Arm did not reach the posture in time; test aborted -> IDLE |
+| `POSTURE_TIMEOUT` | Arm did not reach the posture in time; test aborted -> IDLE (not sent by firmware 0.7.0) |
 
 ## 7. TEST_RESULT: result of each phase (type `H`)
 
@@ -177,7 +181,7 @@ Flexion/extension test (clinic, 9 Dec 2026):
 | Rest baseline | 30 s |
 | Hold duration | 30 s each |
 | Discarded settling time | first 2 s of every phase (28 s analysed) |
-| Posture timeout | 15 s from the start of GOTO_FLEX / GOTO_EXT |
+| Posture timeout | 15 s from the start of GOTO_FLEX / GOTO_EXT (posture check not active yet) |
 | Posture tilt thresholds | TBC (sensor position: wrist, joint TBC) |
 | Total test time | about 1 min 45 s |
 

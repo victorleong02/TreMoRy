@@ -1,5 +1,9 @@
 # TremorTrack app: handover for the AI summary feature
 
+> **Kept as a record (30 Dec 2026).** The AI summary was built and later removed on a doctor's advice
+> (last version: Git tag `with-ai-summary`). The app now also has a Cup test and uses protocol v3.
+> See `README.md` for the current state.
+
 Prepared 9 Dec 2026 (Victor -> Zaim). State: firmware 0.6.0, BLE protocol v2.
 Read together with `README.md` and `docs/ble_protocol.md`.
 

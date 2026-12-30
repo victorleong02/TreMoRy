@@ -1,6 +1,9 @@
 
 # TreMoRy – AI Summary Handover
 
+> **Feature removed (30 Dec 2026)** on a doctor's advice. The files named below are no longer in the
+> app. The last version with the feature is the Git tag `with-ai-summary`.
+
 ## 1. Overview
 
 The AI Summary feature provides a simple English explanation of tremor measurements collected by the TreMoRy application.
