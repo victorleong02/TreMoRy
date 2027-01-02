@@ -52,14 +52,14 @@ Save this file as `CLAUDE.md` in the project root so it loads every session.
 |---|---|
 | MCU | **30-pin ESP32 DevKit** (ESP-32 module, USB-C, CP2102 USB-serial, headers soldered). Replaced the Lolin32-OLED clone on 3 Dec 2026. |
 | Sensor | GY-521 **MPU-6050** (WHO_AM_I 0x68 confirmed 3 Dec 2026). Team also owns a GY-6500 **MPU-6500** (driver accepts both). |
-| Sensor 1 | **Wrist** (team decision 9 Dec 2026; exact spot TBC: watch position or back of the hand), AD0 = GND, address **0x68** |
+| Sensor 1 | **Wrist** (team decision 9 Dec 2026), AD0 = GND, address **0x68** |
 | Sensor 2 | **Dropped** 9 Dec 2026 (one sensor only; removed from the schematic in rev 4). Was: index finger, 0x69. |
 | I2C buses | Two separate buses (the ESP32 has two I2C controllers). **Sensors: SDA = GPIO13, SCL = GPIO14** (`Wire1`, 100 kHz). **OLED: SDA = GPIO21, SCL = GPIO22** (`Wire`, 400 kHz). Separate so OLED redraws (36.2 ms per full frame, measured) never block 100 Hz sampling. |
 | Display | External **1.3 inch 128x64 OLED** module (M130-12864-4V; pins VCC, GND, SCL, SDA; no reset pin), controller **SH1106** (U8g2 `U8G2_SH1106_128X64_NONAME_F_HW_I2C`), address **0x3C**, powered from 3V3. Confirmed by I2C scan 3 Dec 2026. |
 | Broken-out pins | Left (top to bottom): EN, VP(36), VN(39), D34, D35, D32, D33, D25, D26, D27, D14, D12, D13, GND, VIN. Right: D23, D22, TX0(1), RX0(3), D21, D19, D18, D5, TX2(17), RX2(16), D4, D2, D15, GND, 3V3. Flash pins are not broken out. |
 | Buzzer | **TMB12A05** active magnetic buzzer (5 V, ~2.4 kHz, ~30 mA, 12 mm) on **GPIO25** via NPN transistor (2N2222), 1 kOhm base resistor, 10 kOhm base pull-down. Active = built-in oscillator: firmware switches it on/off (no PWM tones). Coil type, so keep flyback diode D1. |
 | Power | **4 x AA alkaline** via SPST switch and series diode **D2 (1N4001)** to the DevKit **VIN pin**: ~5.6 V fresh, ~4.4 V when cells reach 1.3 V. Changed from 3 x AA (3 Dec 2026): the board's regulator is a 1117-type 3.3 V LDO (marking "1117C 33", confirmed 6 Dec 2026), which needs ~4.4 V in; 3 x AA (3.6-4.5 V) would brown out early. D2 drops ~0.7 V so fresh cells stay below ~5.7 V, and also blocks reverse polarity and USB back-feeding. Never connect USB and battery at the same time. Never feed the battery to the 3V3 pin. |
-| Mounting | TBC with the enclosure (Faizul) and PCB (Jin Fu). Sensor at the wrist, fixed rigidly (a loose sensor rattles and looks like tremor). Enclosure exposes the OLED, buzzer, USB-C, EN and BOOT. |
+| Mounting | Enclosure v2 printed in white, M2 self-tapping screws. Sensor in its own housing on the wrist, fixed rigidly (a loose sensor rattles and looks like tremor). |
 
 **Sensor driver rule:** use **register-level `Wire1` reads** (sensor bus), not the Adafruit MPU6050 library.
 Accept WHO_AM_I (reg 0x75) = **0x68 (MPU-6050) or 0x70 (MPU-6500)**, since cheap "6050"
@@ -259,7 +259,7 @@ TreMoRy/
 ```
 Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` files as appropriate.
 
-## 10. Timeline (work back from 9 Jan 2027)
+## 10. Timeline (work back from 8 Jan 2027)
 
 | Phase | Dates | Gate |
 |---|---|---|
@@ -317,18 +317,18 @@ Add a `.gitignore` for `.pio/`, `build/`, `.dart_tool/`, `.idea/`, `*.lock` file
     5.88 V loaded, 1N4001 drop 0.78 V, VIN 5.10 V, 3V3 3.25 V; needs >= ~1.30 V per cell while running.
 11. Known limitation: if the sensor loses power briefly it restarts asleep and reads a flat signal
     ("no tremor") until the device is reset. Frozen-data detection was considered and not added.
-12. Exact sensor position at the wrist (watch position or back of the hand) and the joint for
-    flexion/extension: decides whether the posture check (F6) can work. Then one tilt spot check
-    in the enclosure and one rest recording at the wrist (recheck 15 mg).
+12. Confirm the joint for flexion/extension with the clinic (elbow assumed). One rest recording at
+    the wrist is still needed (recheck 15 mg).
 13. ~~AI summary wording~~ Feature removed 30 Dec 2026.
-14. PCB (Jin Fu), from schematic rev 4: keep D1 1N4148, decide on a battery divider (ADC1 pin) and
-    a sensor connector J1 (only if the sensor sits in a separate housing), DevKit on female headers,
-    outline agreed with the enclosure; order by mid-December; breadboard = demo backup.
+14. ~~PCB (Jin Fu)~~ Made and soldered (Dec 2026). Breadboard = demo backup.
 15. Enclosure (Faizul): v2 printed in white (`hardware/enclosure/v2`, M2 self-tapping screws). Requirements were: OLED window, buzzer hole, USB-C, EN/BOOT pinholes, power switch, battery
     door, strap slots, sensor fixed rigidly.
 16. ~~Install the new release APK~~ Done 30 Dec 2026 (firmware 0.7.0, protocol v3, both tests work).
-17. Still to measure: battery runtime; rest recording at the wrist (recheck 15 mg); 5-10 healthy
+17. Still to measure: battery runtime; rest recording at the wrist (recheck 15 mg); 6 healthy
     volunteers with both tests (repeatability); frequency check at 8-12 Hz if a motor is available.
+18. Low-battery fault, 30 Dec 2026: on battery the OLED stayed dark while the ESP32 light was on.
+    VIN 3.8-4.1 V (needs ~4.4 V), battery holder 5 V at most; works on USB. Fix TBC: retest with
+    fresh alkaline cells.
 
 ## 13. How to work with me (rules for Claude Code)
 
